@@ -11,7 +11,7 @@ transform_point :: proc(p: Point, t: matrix[4, 4]f32) -> Point {
     return Point{(t * p).xyz}
 }
 point_extents :: proc(p: Point) -> [2][3]f32 {
-    return {p, p}
+    return {p.p, p.p}
 }
 
 Bounding_Box :: struct {

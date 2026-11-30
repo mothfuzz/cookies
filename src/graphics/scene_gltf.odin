@@ -170,7 +170,10 @@ load_image :: proc(gltf_path: cstring, opts: cgltf.options, image: ^cgltf.image,
         if prefix == "data:" {
             //load base64
             header, comma, img_base64 := strings.partition(string(image.uri), ",")
-            img_size := base64.decoded_len(img_base64)
+            img_size, err := base64.decoded_len(img_base64)
+            if err != nil {
+                log.panic("failed to decode base64 image in", gltf_path, ":", header)
+            }
             img_base64_cstring := strings.clone_to_cstring(img_base64)
             img_data, res := cgltf.load_buffer_base64(opts, uint(img_size), img_base64_cstring)
             delete(img_base64_cstring)
@@ -262,24 +265,24 @@ load_mesh :: proc(primitive: cgltf.primitive, make_tri_mesh: bool) -> (mesh: Mes
         if attribute.index != 0 do continue
         switch attribute.type {
         case .position:
-            if cgltf.accessor_unpack_floats(attribute.data, raw_data(vertices.position), size) < size {
+            if cgltf.accessor_unpack_floats(attribute.data, cast([^]f32)(raw_data(vertices.position)), size) < size {
                 log.error("failed to load all positions!")
             }
         case .normal:
-            if cgltf.accessor_unpack_floats(attribute.data, raw_data(vertices.normal), size) < size {
+            if cgltf.accessor_unpack_floats(attribute.data, cast([^]f32)(raw_data(vertices.normal)), size) < size {
                 log.error("failed to load all normals!")
             }
         case .tangent:
-            if cgltf.accessor_unpack_floats(attribute.data, raw_data(vertices.tangent), size) < size {
+            if cgltf.accessor_unpack_floats(attribute.data, cast([^]f32)(raw_data(vertices.tangent)), size) < size {
                 log.error("failed to load all tangents!")
             }
         case .texcoord:
-            if cgltf.accessor_unpack_floats(attribute.data, raw_data(vertices.texcoord), size) < size {
+            if cgltf.accessor_unpack_floats(attribute.data, cast([^]f32)(raw_data(vertices.texcoord)), size) < size {
                 log.error("failed to load all texcoords!")
             }
         case .color:
             default_colors = false
-            if cgltf.accessor_unpack_floats(attribute.data, raw_data(vertices.color), size) < size {
+            if cgltf.accessor_unpack_floats(attribute.data, cast([^]f32)(raw_data(vertices.color)), size) < size {
                 log.error("failed to load all colors!")
             }
         case .joints:

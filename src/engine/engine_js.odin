@@ -10,6 +10,7 @@ import "cookies:input"
 import "cookies:audio"
 import "cookies:resources"
 import "cookies:transform"
+import "cookies:clock"
 
 user_init: proc() = nil
 user_tick: proc() = nil
