@@ -1,22 +1,17 @@
 #+title: Todo
 
-- GPUize the now-2026 renderer
-  - CPU instance binning becomes compute culling -> drawIndirect
-  - CPU light binning becomes GPU light binning
-- environment probe selection from clustered (accumulate til weight=1 with per-camera global fallback)
-  - with one per-camera fallback and set_background(&camera, probe), we can do the SotC thing by rendering to a chain of skybox->terrain probe->main camera
-
 - more window toggles (fullscreen, logical resolution with letterboxing/pillarboxing, vsync options, show/hide cursor, etc)
-  - borderless fullscreen working, now needs separate logical resolution + framebuffer + output pass. Also do HDR/LDR + color grading here, at a later point
+  - borderless fullscreen working, now needs separate logical resolution + framebuffer + output pass.
   - cursor lock works on desktop, but needs to be deferred on web somehow
 
 - async resource loading (ugh)
   - user should be able to query progress, and either show a loading bar if they choose, or just let the game run and let the engine pop-in
   - maybe rewrite loading procs on web to fit 'naturally' since they're already async
   - probably needs handle-based resources, not pointers
+  - should fetch on web from the static serving directory, rather than panic
   
 - big collision rewrite (spatial2):
-  - move collision data the hell out of glTF - expose a format-agnostic Mesh_Data struct returned by import procs that can be queried by the user to populate collision/AI/navmesh structures themselves
+  - move collision data the hell out of glTF - expose a format-agnostic Scene struct returned by import procs that can be queried by the user to populate collision/AI/navmesh structures themselves
   - on that note, separate acceleration structure for Tri_Mesh, expose insert_geometry() or insert_tri_mesh() or something to delineate
   - implement shape->triangle tests for arbitrary move() colliders
   - raycasts!!! for each shape. ...Analytical or GJK?
@@ -36,6 +31,7 @@
 - simple non-shadery postprocessing parameters (logical resolution as mentioned, LUTs, exposure/gamma settings)
 - maybe have all these in a different Screen_Uniforms buffer separate from Camera_Uniforms
 - this should be done AFTER logical resolution, as it should simply operate on the output buffer
+- optional HDR/LDR switch, khronos PBR Neutral tonemapping, render to float textures
 
 - audio settings (mainly just be able to set volume & pitch dynamically)
 

@@ -15,23 +15,22 @@ Honorable mention as well to W3C for WebGPU & WebAudio, and their committment to
 Current features:
 - WebGPU renderer (same feature set on desktop & web)
   - 2D/3D agnostic - sprites in 3D, polygons in 2D
-  - full PBR lighting shader
+  - full clustered-forward PBR lighting with reflection probes
   - shadow mapping with PCF, shadows optional on every light
   - skeletal animation + weighted blending of multiple animations
   - weighted/blended OIT for overlaping translucents
-  - automatic batching/instancing for all draws
+  - GPU-driven culling & indirect pipeline with automatic batching/instancing for all draws
   - native multi-camera support (for splitscreen, VR, 3D displays, etc)
-  - frustum culling per camera
+  - culling & clustering per camera
   - basic UI primitives (textured quads + text)
   - OTF font support for both UI & 3D views
 - window creation/main loop handling unified for both desktop and web
 - fixed timestep for game updates & variable rate for drawing ('fast vsync' if available)
 - keyboard & mouse input
 - basic audio (sound + music loading, playback, looping, fading, spatialization)
-- multithreaded actor system with message passing
 - basic spatial querying/collision detection
   - 3D Grid with fast nearby/distance queries
-  - Sphere, Capsule, AABB, Convex_Hull, Tri_Mesh
+  - Box, Sphere, Capsule, Cylinder, Convex_Hull, Tri_Mesh
   - simple quake-style move-and-slide kinematics over Tri_Mesh colliders
 - resource manager, can auto-populate structs with loaded resources
   - can save/load those structs from json as well
@@ -48,7 +47,7 @@ Current features:
 
 Planned major features:
 - exporting engine functionality to shared libraries
-- FFI wrappers for various scripting languages (Python for my wife)
+- FFI wrappers for various scripting languages
 - dynamic mod loading on desktop platforms
 - deterministic gamestate, serializability, saving and loading
 - minor features listed in TODO.org
