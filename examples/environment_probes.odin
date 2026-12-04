@@ -9,7 +9,10 @@ import "core:math/linalg"
 import "core:fmt"
 
 cam: graphics.Camera
-cam_trans: transform.Transform
+cam_trans: transform.Transform = transform.ORIGIN
+cam_angle: f32
+cam_dist: f32 = 1
+cam_height: f32 = 0.4
 
 quad: graphics.Mesh
 quad_tex: graphics.Texture
@@ -26,8 +29,14 @@ light: graphics.Directional_Light
 light_trans: transform.Transform
 
 ref: graphics.Reflection_Probe
-
 skybox: graphics.Texture
+
+Reflect_Mode :: enum {
+    Probe,
+    Environment,
+    Color,
+}
+reflect_mode: Reflect_Mode
 
 /* TODO
 switch background types when the user presses a key:
@@ -53,9 +62,8 @@ init :: proc() {
 
     cam = graphics.make_camera()
     cam.background.environment = skybox
-    //cam.background.color = {0.6, 0.8, 1.0} //actual sky color
+    cam.background.color = {0.4, 0.6, 0.8} //actual sky color
     //cam.background.color = {0.0, 0.1, 0.2} //actual sky radiance
-    cam_trans = transform.make({translation={0, 0.5, 1}})
 
     quad = graphics.make_mesh([]graphics.Vertex{
         {position={-0.5, 0.0, -0.5}, texcoord={0.0, 0.0}, color={1, 1, 1, 1}},
@@ -108,21 +116,42 @@ tick :: proc() {
         window.close()
     }
 
-    cam_trans := transform.local(&cam_trans)
+    if input.key_pressed(.Key_P) {
+        reflect_mode = .Probe
+        cam.background.environment = skybox
+    }
+    if input.key_pressed(.Key_E) {
+        reflect_mode = .Environment
+        cam.background.environment = skybox
+    }
+    if input.key_pressed(.Key_C) {
+        reflect_mode = .Color
+        cam.background.environment = graphics.trans_cubemap
+    }
+
+
+    //cam_trans := transform.local(&cam_trans)
     if input.key_down(.Key_W) {
-        cam_trans.translation.z -= 0.01
+        cam_dist -= 0.01
     }
     if input.key_down(.Key_S) {
-        cam_trans.translation.z += 0.01
+        cam_dist += 0.01
     }
     if input.key_down(.Key_A) {
-        cam_trans.translation.x -= 0.01
+        cam_angle -= 0.01
     }
     if input.key_down(.Key_D) {
-        cam_trans.translation.x += 0.01
+        cam_angle += 0.01
     }
-    //graphics.look_at(&cam, cam_pos, {0, 0.2, 0})
-    transform.look_at(cam_trans, {0, 0.2, 0})
+    if input.key_down(.Key_LeftShift) {
+        cam_height += 0.01
+    }
+    if input.key_down(.Key_LeftCtrl) {
+        cam_height -= 0.01
+    }
+    s, c := linalg.sin(cam_angle), linalg.cos(cam_angle)
+    transform.set_translation(&cam_trans, {cam_dist * s, cam_height, cam_dist * c})
+    transform.look_at(&cam_trans, {0, 0.2, 0})
 
     @static counter: f32 = 0.0
     counter += 0.01
@@ -131,7 +160,7 @@ tick :: proc() {
     trans := transform.local(&light_trans)
     trans.rotation = transform.rotation_from_angles({0, 0, sin})
 
-    transform.rotatey(teapot.root, 0.01)
+    //transform.rotatey(teapot.root, 0.01)
 
 }
 
@@ -141,7 +170,9 @@ draw :: proc(alpha, delta: f64) {
     graphics.draw_mesh(wall, stained_glass_mat, material_params=graphics.mat_params(metallic_mul=0), double_sided=true)
     graphics.draw_scene(teapot, layers=1)
     graphics.draw_directional_light(light, light_trans)
-    graphics.draw_reflection_probe(ref)
+    if reflect_mode == .Probe {
+        graphics.draw_reflection_probe(ref)
+    }
 }
 
 quit :: proc() {
