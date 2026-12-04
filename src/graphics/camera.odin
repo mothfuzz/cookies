@@ -169,8 +169,16 @@ calculate_camera :: proc(cam: Camera, trans: matrix[4,4]f32 = 1, target_resoluti
 }
 
 @(private)
-calculate_shadow_camera_positional :: proc(position, direction, up: [3]f32, fov, near, far: f32, res: uint, layer_mask: Layer_Mask) -> (camera: Camera_Uniforms, raster: Camera_Raster) {
+calculate_shadow_camera_positional :: proc(position, direction, up: [3]f32, fov, near, far: f32, mirrored: bool, res: uint, layer_mask: Layer_Mask) -> (camera: Camera_Uniforms, raster: Camera_Raster) {
     camera.view = linalg.matrix4_look_at(position, position+direction, up)
+    if mirrored {
+        xflip: matrix[4,4]f32
+        xflip[0,0] = -1
+        xflip[1,1] = 1
+        xflip[2,2] = 1
+        xflip[3,3] = 1
+        camera.view = xflip * camera.view
+    }
     t1 := 1/(linalg.tan(fov/2))
     t2 := near/(far - near) //reverse-z for greater depth precision
     camera.projection[0, 0] = t1

@@ -564,7 +564,7 @@ build_shadow_passes :: proc() {
         pl := f.point_lights.entries[i]
         dirs := cubemap_directions()
         for face in 0..<6 {
-            camera, raster := calculate_shadow_camera_positional(pl.position, dirs[face][0], dirs[face][1], linalg.PI / 2, 0.1, pl.range, POINT_SHADOW_RES, pl.layer_mask)
+            camera, raster := calculate_shadow_camera_positional(pl.position, dirs[face][0], dirs[face][1], linalg.PI / 2, 0.1, pl.range, true, POINT_SHADOW_RES, pl.layer_mask)
             pass := push_pass(.Shadow, Shadow_Pass{}, Shadow_Source{.Point, i*6+face})
             push_camera(pass, camera, raster)
         }
@@ -575,7 +575,7 @@ build_shadow_passes :: proc() {
         if linalg.abs(linalg.dot(sl.direction, world_up)) > 0.99 {
             world_up = {0, 0, 1}
         }
-        camera, raster := calculate_shadow_camera_positional(sl.position, sl.direction, world_up, linalg.acos(sl.outer_angle) * 2, 0.1, sl.range, SPOT_SHADOW_RES, sl.layer_mask)
+        camera, raster := calculate_shadow_camera_positional(sl.position, sl.direction, world_up, linalg.acos(sl.outer_angle) * 2, 0.1, sl.range, false, SPOT_SHADOW_RES, sl.layer_mask)
         pass := push_pass(.Shadow, Shadow_Pass{}, Shadow_Source{.Spot, i})
         push_camera(pass, camera, raster)
         append(&f.spot_shadow_transforms, camera.viewproj)

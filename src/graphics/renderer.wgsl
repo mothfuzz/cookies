@@ -313,9 +313,15 @@ fn apply_point_light(in: LightInput, light_index: u32) -> vec3<f32> {
         var light_factor = vec3<f32>(1.0); //transmittance + opaque shadowing
         if(light_index < light_counts.point_shadows) {
             light_factor = vec3<f32>(0.0);
-            let texelSize = 2.0 / f32(textureDimensions(point_light_shadow_depth).x); //cubemap faces are -1 to 1, so 2x UV space
+            let texel_size = 2.0 / f32(textureDimensions(point_light_shadow_depth).x); //cubemap faces are -1 to 1, so 2x UV space
+            let texel_world = texel_size * d;
+            //normal offset bias based on texel density
+            let normal_bias = 2.0 * texel_world;
+            let sample_position = in.position.xyz + in.surface_normal * normal_bias;
+            let to_sample = sample_position - p.position.xyz;
+            let dir_world = normalize(to_sample);
+            
             var up = vec3<f32>(0, 1, 0);
-            let dir_world = normalize(in.position.xyz - p.position.xyz);
             if(abs(dir_world.y) > 0.99) {
                 up = vec3<f32>(1, 0, 0);
             }
@@ -323,14 +329,15 @@ fn apply_point_light(in: LightInput, light_index: u32) -> vec3<f32> {
             up = cross(dir_world, right);
             let near = 0.1;
             let far = r; //radius
-            let depth_ref = near / (far - near) * (far / d - 1.0);
-            let bias = max(0.05 * (1.0 - dot(n, l)), 0.005);
+            let a = abs(to_sample);
+            let z = max(a.x, max(a.y, a.z));
+            let depth_ref = near / (far - near) * (far / z - 1.0);
             for(var x = -1; x <= 1; x++) {
                 for(var y = -1; y <= 1; y++) {
-                    let offset_x = right * f32(x) * texelSize;
-                    let offset_y = up * f32(y) * texelSize;
+                    let offset_x = right * f32(x) * texel_size;
+                    let offset_y = up * f32(y) * texel_size;
                     let offset_dir = normalize(dir_world + offset_x + offset_y);
-                    let visibility = textureSampleCompareLevel(point_light_shadow_depth, shadow_depth_sampler, offset_dir, light_index, depth_ref + bias);
+                    let visibility = textureSampleCompareLevel(point_light_shadow_depth, shadow_depth_sampler, offset_dir, light_index, depth_ref);
                     let transmittance = textureSampleLevel(point_light_shadow_color, shadow_color_sampler, offset_dir, light_index, 0).rgb;
                     light_factor += visibility * transmittance;
                 }
