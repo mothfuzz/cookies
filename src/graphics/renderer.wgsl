@@ -101,8 +101,8 @@ struct Instance {
     emissive_mul: vec3<f32>, probe_b: i32,
     emissive_add: vec3<f32>, flags: u32,
 }
-const INSTANCE_BILLBOARD: u32 = 1;
-const INSTANCE_UNLIT: u32 = 2;
+const INSTANCE_UNLIT: u32 = 1;
+const INSTANCE_BILLBOARD: u32 = 2;
 @group(2) @binding(0) var<storage, read> instances: array<Instance>;
 
 struct VSOut {

@@ -7,14 +7,12 @@ package main
 import "cookies:engine"
 import "cookies:window"
 import "cookies:input"
-import "cookies:actors"
 import "cookies:graphics"
 import "cookies:transform"
 import "cookies:resources/file_map"
 import "core:fmt"
 import "core:math"
 
-main_scene: actors.Stage = {name="Eve"}
 triangle: graphics.Mesh
 quad: graphics.Mesh
 tex: graphics.Texture
@@ -51,51 +49,10 @@ metal_norm: graphics.Texture
 metal_pbr: graphics.Texture
 metal_mat: graphics.Material
 
-TestActor :: struct {
-    using actor: actors.Actor,
-    init: proc(^TestActor),
-    tick: proc(^TestActor),
-    kill: proc(^TestActor),
-    i: i32,
-    f: f32,
-}
-
-MyEvent :: struct {
-    f: f32,
-}
-
-my_event_handler :: proc(a: ^TestActor, e: ^MyEvent) {
-    fmt.println("actor", a.handle, "got a float:", e.f)
-}
-
-test_tick :: proc(a: ^TestActor) {
-    if input.key_pressed(.Key_K) {
-        actors.kill(&main_scene, a)
-        return
-    }
-    if input.key_pressed(.Key_E) {
-        actors.send(&main_scene, a, MyEvent{3.14})
-    }
-}
-
-test_init :: proc(a: ^TestActor) {
-    fmt.println("hi! my name is", a.name, "and I belong to", main_scene.name)
-    actors.subscribe(&main_scene, a, my_event_handler)
-}
-
-test_kill :: proc(a: ^TestActor) {
-    fmt.println("I was killed!!")
-}
-
 screen_size: [2]f32 = {640, 400}
 
 init :: proc() {
     window.set_size(uint(screen_size.x), uint(screen_size.y))
-
-    for i := 0; i < 16; i += 1 {
-        a := actors.spawn(&main_scene, TestActor{i=3, f=4, init=test_init, tick=test_tick, kill=test_kill}, "Joe")
-        fmt.println(a)
-    }
 
     triangle = graphics.make_mesh([]graphics.Vertex{
         {position={+0.0, +0.5, 0.0}, texcoord={0.5, 0.0}, color={1, 0, 0, 0.9}},
@@ -111,7 +68,7 @@ init :: proc() {
     //img2 := graphics.make_scaled_image_nearest(img, {4, 4}, {1024, 1024})
     //tex = graphics.make_texture_2D(img2, {1024, 1024})
     //delete(img2)
-    tex = graphics.make_texture_2D(img, {4, 4})
+    tex = graphics.make_texture(img, {4, 4})
     mat = graphics.make_material(base_color=tex, filtering=false)
 
 
@@ -134,19 +91,22 @@ init :: proc() {
         scale = 640*4,
     })
 
-    transform.link(triangle_trans, quad_trans)
+    transform.link(&triangle_trans, &quad_trans)
 
     cam = graphics.make_camera({0, 0, screen_size.x/2, screen_size.y})
     cam2 = graphics.make_camera({screen_size.x/2 - 1, 0, screen_size.x/2, screen_size.y})
     //cam = graphics.make_camera({0, 0, screen_size.x, screen_size.y})
     //cam2 = graphics.make_camera({0, 0, screen_size.x, screen_size.y})
 
-    graphics.set_background_color(&cam, {0.8, 0.4, 0.6})
-    graphics.set_draw_distance(&cam, 2048.0+1024.0)
-    graphics.set_fog_onset(&cam, 2048.0)
-    graphics.set_background_color(&cam2, {0.8, 0.4, 0.6})
-    graphics.set_draw_distance(&cam2, 2048.0+1024.0)
-    graphics.set_fog_onset(&cam2, 2048.0)
+    //cam.background.color = {0.8, 0.4, 0.6}
+    cam.background.color = 0.2
+    cam.background.image = graphics.make_texture({graphics.from_rgba8({0.8, 0.4, 0.6, 1.0})}, 1)
+    cam.far = 2048.0+1024.0
+    cam.fog_onset = 2048.0
+    cam2.background.color = cam.background.color
+    cam2.background.image = cam.background.image
+    cam2.far = cam.far
+    cam2.fog_onset = cam.fog_onset
 
     //fmt.println("loading font...")
     unifont = graphics.make_font_from_file(#load("resources/unifont.otf"), 32)
@@ -156,26 +116,23 @@ init :: proc() {
     file_map.preload("emantaller.png", #load("resources/emantaller.png"))
     emantaller = graphics.make_scene_from_file("emantaller.gltf", #load("resources/emantaller.gltf"))
     cheese1 = graphics.copy_scene(&emantaller)
-    cheese1_trans := transform.write(cheese1.root)
-    cheese1_trans.scale = 100
-    cheese1_trans.translation = {0, 0, -100}
+    transform.set_scale(cheese1.root, 100)
+    transform.set_translation(cheese1.root, {0, 0, -100})
     cheese2 = graphics.copy_scene(&emantaller)
-    cheese2_trans := transform.write(cheese2.root)
-    cheese2_trans.scale = 500
-    cheese2_trans.translation = {0, 0, -500}
+    transform.set_scale(cheese2.root, 500)
+    transform.set_translation(cheese2.root, {0, 0, -500})
     cheese2_anim = graphics.animate(&cheese2)
     graphics.play(&cheese2_anim, 0, true)
 
     brainstem = graphics.make_scene_from_file("resources/BrainStem.gltf", #load("resources/BrainStem.gltf"))
-    brainstem_trans := transform.write(brainstem.root)
-    brainstem_trans.translation = {500, 0, 0}
-    brainstem_trans.scale = 500
+    transform.set_translation(brainstem.root, {500, 0, 0})
+    transform.set_scale(brainstem.root, 500)
     brainstem_anim = graphics.animate(&brainstem)
     graphics.play(&brainstem_anim, 0, true)
 
     my_light = graphics.make_point_light({0, -160, -320}, {1, 1, 0, 1}, 600)
     sun_light = graphics.make_directional_light({-0.75, -0.25, 0}, {1, 1, 1, 1})
-    spot_light = graphics.make_spot_light({0, 0, 0}, {0, -1, 0}, math.to_radians_f32(45), math.to_radians_f32(60), {0, 0, 1, 1})
+    spot_light = graphics.make_spot_light({0, 0, 0}, {0, -1, 0}, math.to_radians_f32(45), math.to_radians_f32(60), {0, 0, 1, 1}, 600)
 
     brick_color = graphics.make_texture_from_image(#load("resources/brick4/basecolor.jpg"))
     brick_norm = graphics.make_texture_from_image(#load("resources/brick4/normal.jpg"), true)
@@ -259,7 +216,7 @@ tick :: proc() {
     if input.mouse_down(.Left) {
         //fmt.println("click!!!", accumulator)
         fmt.println(input.mouse_position())
-        transform.write(triangle_trans).translation = {f32(input.mouse_position().x), f32(input.mouse_position().y), 0}
+        transform.set_translation(&triangle_trans, {f32(input.mouse_position().x), f32(input.mouse_position().y), 0})
     }
     if input.mouse_pressed(.Right) {
         fmt.println("right click!!!", accumulator)
@@ -267,24 +224,18 @@ tick :: proc() {
     if input.mouse_pressed(.Middle) {
         fmt.println("middle click!!!", accumulator)
     }
-    if input.key_pressed(.Key_P) {
-        actors.publish(&main_scene, MyEvent{4.13})
-    }
-    actors.tick(&main_scene)
-    transform.rotatez(triangle_trans, 0.01)
-    transform.rotatez(quad_trans, -0.01)
+    transform.rotatez(&triangle_trans, 0.01)
+    transform.rotatez(&quad_trans, -0.01)
 
     forward := [3]f32{camera_pos.x + math.cos(camera_angle)*graphics.z_2d(cam),
                       camera_pos.y + camera_pitch,
                       camera_pos.z - math.sin(camera_angle)*graphics.z_2d(cam)}
     offset_x := math.sin(camera_angle) * 50
     offset_z := math.cos(camera_angle) * 50
-    cam_trans := transform.write(cam_trans)
-    cam_trans.translation = {camera_pos.x+offset_x, camera_pos.y, camera_pos.z+offset_z}
-    transform.look_at(cam_trans, forward)
-    cam2_trans := transform.write(cam2_trans)
-    cam2_trans.translation = {camera_pos.x-offset_x, camera_pos.y, camera_pos.z-offset_z}
-    transform.look_at(cam2_trans, forward)
+    transform.set_translation(&cam_trans, {camera_pos.x+offset_x, camera_pos.y, camera_pos.z+offset_z})
+    transform.look_at(&cam_trans, forward)
+    transform.set_translation(&cam2_trans, {camera_pos.x-offset_x, camera_pos.y, camera_pos.z-offset_z})
+    transform.look_at(&cam2_trans, forward)
 
     transform.rotatey(cheese1.root, 0.01)
 
@@ -298,21 +249,21 @@ tick :: proc() {
 }
 
 draw :: proc(a: f64, dt: f64) {
-    screen_size.x = f32(window.get_size().x)
-    screen_size.y = f32(window.get_size().y)
-    graphics.set_viewport(&cam, {0, 0, screen_size.x/2, screen_size.y})
-    graphics.set_viewport(&cam2, {screen_size.x/2 - 1, 0, screen_size.x/2, screen_size.y})
+    w, h := window.get_size()
+    screen_size.x = f32(w)
+    screen_size.y = f32(h)
+    cam.viewport = {0, 0, screen_size.x/2, screen_size.y}
+    cam2.viewport = {screen_size.x/2 - 1, 0, screen_size.x/2, screen_size.y}
 
-    graphics.draw_camera(cam, transform.world(cam_trans, a))
-    graphics.draw_camera(cam2, transform.world(cam2_trans, a))
+    graphics.draw_camera(cam, cam_trans)
+    graphics.draw_camera(cam2, cam2_trans)
 
-    actors.draw(&main_scene, a, dt)
-    graphics.draw_mesh(triangle, brick_mat, transform.world(triangle_trans, a))
-    graphics.draw_sprite(mat2, transform.world(quad_trans, a), {64, 64, 128, 128}, {1, 0, 0, 0.2}) //frasier
-    graphics.draw_mesh(quad, metal_mat, transform.world(floor_trans), base_color_tint={1,1,1,0.9})
-    plus_one := transform.read(floor_trans)
-    plus_one.translation += {0, 1, 0}
-    //graphics.draw_mesh(quad, text_mat, transform.compute(plus_one), clip_rect=graphics.get_char(unifont, '@'), base_color_tint={1, 0, 1, 1})
+    graphics.draw_mesh(triangle, brick_mat, triangle_trans, double_sided=true)
+    graphics.draw_sprite(mat2, quad_trans, material_params={clip_rect = {64, 64, 128, 128}, base_color_mul = {1, 0, 0, 0.2}}) //frasier
+    graphics.draw_mesh(quad, metal_mat, floor_trans)//, material_params={base_color_mul={1,1,1,0.9}})
+    plus_one := transform.world(floor_trans)
+    plus_one[3].xyz += {0, 1, 0}
+    //graphics.draw_mesh(quad, text_mat, plus_one, material_params={clip_rect=graphics.get_char(unifont, '@'), base_color_mul={1, 0, 1, 1}})
 
     offset: [2]f32
     offset.x = -screen_size.x/2
@@ -321,16 +272,16 @@ draw :: proc(a: f64, dt: f64) {
     graphics.ui_draw_text(str[0:text_counter], unifont, offset, {0, 0, 0, 1})
     graphics.ui_draw_text(str[0:text_counter], unifont, offset+{1, -1}, {1, 1, 1, 1})
 
-    text_trans := transform.ORIGIN
-    text_trans.translation = {-16*3, 0, 1}
-    graphics.draw_text("Hello!!", unifont, transform.compute(text_trans), {0, 1, 1, 1})
+    text_trans: transform.Transform = transform.ORIGIN
+    transform.set_translation(&text_trans, {-16*3, 0, 1})
+    graphics.draw_text("Hello!!", unifont, text_trans, {0, 1, 1, 1})
 
-    graphics.draw_scene(cheese1, a)
+    graphics.draw_scene(cheese1)
     graphics.progress(&cheese2_anim, dt)
-    graphics.draw_scene(cheese2, a)
+    graphics.draw_scene(cheese2)
 
     graphics.progress(&brainstem_anim, dt)
-    graphics.draw_scene(brainstem, a)
+    graphics.draw_scene(brainstem)
 
     graphics.draw_point_light(my_light)
     graphics.draw_directional_light(sun_light)
@@ -338,7 +289,6 @@ draw :: proc(a: f64, dt: f64) {
 }
 
 kill :: proc() {
-    actors.delete_stage(&main_scene)
     graphics.delete_mesh(triangle)
     graphics.delete_mesh(quad)
     graphics.delete_material(mat)
