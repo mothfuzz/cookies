@@ -265,7 +265,7 @@ fn calculate_influence_pbr(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: v
     let specular_color = specular * max(dot(n, l), 0.0) * radiance;
     let transmission_color = transmission * max(dot(-n, l), 0.0) * radiance;
 
-    return (diffuse_color + transmission_color)*base_color.a + specular_color;
+    return diffuse_color + transmission_color + specular_color;
 }
 
 struct LightInput {
@@ -316,8 +316,9 @@ fn apply_point_light(in: LightInput, light_index: u32) -> vec3<f32> {
             let texel_size = 2.0 / f32(textureDimensions(point_light_shadow_depth).x); //cubemap faces are -1 to 1, so 2x UV space
             let texel_world = texel_size * d;
             //normal offset bias based on texel density
-            let normal_bias = 2.0 * texel_world;
-            let sample_position = in.position.xyz + in.surface_normal * normal_bias;
+            let bias = 2.0 * texel_world;
+            let bias_normal = in.surface_normal * select(-1.0, 1.0, dot(in.surface_normal, l) >= 0);
+            let sample_position = in.position.xyz + bias_normal * bias;
             let to_sample = sample_position - p.position.xyz;
             let dir_world = normalize(to_sample);
             
@@ -338,7 +339,9 @@ fn apply_point_light(in: LightInput, light_index: u32) -> vec3<f32> {
                     let offset_y = up * f32(y) * texel_size;
                     let offset_dir = normalize(dir_world + offset_x + offset_y);
                     let visibility = textureSampleCompareLevel(point_light_shadow_depth, shadow_depth_sampler, offset_dir, light_index, depth_ref);
-                    let transmittance = textureSampleLevel(point_light_shadow_color, shadow_color_sampler, offset_dir, light_index, 0).rgb;
+                    let shadow_color = textureSampleLevel(point_light_shadow_color, shadow_color_sampler, offset_dir, light_index, 0);
+                    let in_front = depth_ref >= shadow_color.a * (1.0 - 2.0/1024.0); //floating-point relative precision (f16)
+                    let transmittance = select(shadow_color.rgb, vec3<f32>(1.0), in_front);
                     light_factor += visibility * transmittance;
                 }
             }
@@ -385,8 +388,9 @@ fn apply_directional_light(in: LightInput, light_index: u32) -> vec3<f32> {
             let texel_world = texel_ndc / ndc_per_world;
 
             //normal offset bias based on texel density
-            let normal_bias = 2.0 * texel_world;
-            let sample_position = vec4(in.position.xyz + in.surface_normal * normal_bias, 1.0);
+            let bias = 2.0 * texel_world;
+            let bias_normal = in.surface_normal * select(-1.0, 1.0, dot(in.surface_normal, l) >= 0);
+            let sample_position = vec4(in.position.xyz + bias_normal * bias, 1.0);
 
             light_factor = vec3<f32>(0.0);
             let frag_in_light = world_to_shadow * sample_position;
@@ -399,7 +403,9 @@ fn apply_directional_light(in: LightInput, light_index: u32) -> vec3<f32> {
                 for(var y = -1; y <= 1; y++) {
                     let offset = vec2<f32>(f32(x), f32(y)) * texel_size;
                     let visibility = textureSampleCompareLevel(directional_light_shadow_depth, shadow_depth_sampler, shadow_uv + offset, layer, depth_ref);
-                    let transmittance = textureSampleLevel(directional_light_shadow_color, shadow_color_sampler, shadow_uv + offset, layer, 0).rgb;
+                    let shadow_color = textureSampleLevel(directional_light_shadow_color, shadow_color_sampler, shadow_uv + offset, layer, 0);
+                    let in_front = depth_ref >= shadow_color.a * (1.0 - 2.0/1024.0);
+                    let transmittance = select(shadow_color.rgb, vec3<f32>(1.0), in_front);
                     light_factor += visibility * transmittance;
                 }
             }
@@ -441,8 +447,9 @@ fn apply_spot_light(in: LightInput, light_index: u32) -> vec3<f32> {
         let texel_world = texel_ndc / ndc_per_world;
 
         //normal offset bias based on texel density
-        let normal_bias = 2.0 * texel_world;
-        let sample_position = vec4(in.position.xyz + in.surface_normal * normal_bias, 1.0);
+        let bias = 2.0 * texel_world;
+        let bias_normal = in.surface_normal * select(-1.0, 1.0, dot(in.surface_normal, l) >= 0);
+        let sample_position = vec4(in.position.xyz + bias_normal * bias, 1.0);
 
         light_factor = vec3<f32>(0.0);
         let frag_in_light = world_to_shadow * sample_position;
@@ -455,7 +462,9 @@ fn apply_spot_light(in: LightInput, light_index: u32) -> vec3<f32> {
             for(var y = -1; y <= 1; y++) {
                 let offset = vec2<f32>(f32(x), f32(y)) * texel_size;
                 let visibility = textureSampleCompareLevel(spot_light_shadow_depth, shadow_depth_sampler, shadow_uv + offset, light_index, depth_ref);
-                let transmittance = textureSampleLevel(spot_light_shadow_color, shadow_color_sampler, shadow_uv + offset, light_index, 0).rgb;
+                let shadow_color = textureSampleLevel(spot_light_shadow_color, shadow_color_sampler, shadow_uv + offset, light_index, 0);
+                let in_front = depth_ref >= shadow_color.a * (1.0 - 2.0/1024.0);
+                let transmittance = select(shadow_color.rgb, vec3<f32>(1.0), in_front);
                 light_factor += visibility * transmittance;
             }
         }
@@ -535,7 +544,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool) -
             //face normals from triangles/normal map
             n = normalize(n);
             t = vec3<f32>(0.0); //t == 0 means triangles
-            if(all(in.tangent.xyz != vec3<f32>(0.0))) {
+            if(dot(in.tangent.xyz, in.tangent.xyz) > 0.0) {
                 //if we have tangents, do extra calculations & use the normal map
                 //let tangent = normalize(v.tangent - dot(v.tangent, v.normal) * v.normal); //re-orthogonalize
                 let binormal = normalize(cross(in.normal, in.tangent.xyz) * in.tangent.w);
@@ -682,7 +691,7 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
     let weight = max(min(1.0, most_color * final_color.a), final_color.a) *
         clamp(0.03 / (1e-5 + pow(in.position.w / 200, 4.0)), 1e-2, 3e3);
 
-    out.accum = vec4<f32>(final_color.rgb * final_color.a, final_color.a) * weight;
+    out.accum = vec4<f32>(final_color.rgb, final_color.a) * weight;
     out.accum = clamp(out.accum, vec4<f32>(-1e4), vec4<f32>(1e4)); //prevent accum saturation
     out.revealage = final_color.a;
 
@@ -696,7 +705,7 @@ fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
     if base_color.a < 0.99 {
         discard;
     }
-    return vec4<f32>(1, 1, 1, 1);
+    return vec4<f32>(1, 1, 1, 0);
 }
 
 @fragment
@@ -707,5 +716,5 @@ fn trans_shadow(in: VSOut) -> @location(0) vec4<f32> {
         discard;
     }
     //let t = pow(base_color.a, 0.5);
-    return vec4<f32>(mix(vec3(1.0), base_color.rgb, base_color.a), 1.0);
+    return vec4<f32>(mix(vec3(1.0), base_color.rgb, base_color.a), in.out_position.z); //write nearest depth into alpha
 }

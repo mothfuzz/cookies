@@ -347,11 +347,11 @@ light_counts_buffer: wgpu.Buffer
 shadow_depth_sampler: wgpu.Sampler
 shadow_color_sampler: wgpu.Sampler
 point_light_depth_shadows := Growable_Texture_Array{size = POINT_SHADOW_RES, format=.Depth32Float, usage={.RenderAttachment}, cubemap=true}
-point_light_color_shadows := Growable_Texture_Array{size = POINT_SHADOW_RES, format=.RGBA8Unorm, usage={.RenderAttachment}, cubemap=true}
+point_light_color_shadows := Growable_Texture_Array{size = POINT_SHADOW_RES, format=.RGBA16Float, usage={.RenderAttachment}, cubemap=true}
 directional_light_depth_shadows := Growable_Texture_Array{size = DIRECTIONAL_SHADOW_RES, format=.Depth32Float, usage={.RenderAttachment}}
-directional_light_color_shadows := Growable_Texture_Array{size = DIRECTIONAL_SHADOW_RES, format=.RGBA8Unorm, usage={.RenderAttachment}}
+directional_light_color_shadows := Growable_Texture_Array{size = DIRECTIONAL_SHADOW_RES, format=.RGBA16Float, usage={.RenderAttachment}}
 spot_light_depth_shadows := Growable_Texture_Array{size = SPOT_SHADOW_RES, format=.Depth32Float, usage={.RenderAttachment}}
-spot_light_color_shadows := Growable_Texture_Array{size = SPOT_SHADOW_RES, format=.RGBA8Unorm, usage={.RenderAttachment}}
+spot_light_color_shadows := Growable_Texture_Array{size = SPOT_SHADOW_RES, format=.RGBA16Float, usage={.RenderAttachment}}
 probes_buffer := Growable_Buffer{usage = {.Storage, .CopyDst}}
 clusters_buffer := Growable_Buffer{usage = {.Storage, .CopyDst}}
 shadow_transforms_buffer := Growable_Buffer{usage = {.Storage, .CopyDst}}
@@ -396,8 +396,8 @@ write_light_buffers :: proc(command_encoder: wgpu.CommandEncoder) {
     }
     if shadow_color_sampler == nil {
         shadow_color_sampler = wgpu.DeviceCreateSampler(ren.device, &{
-            minFilter = .Linear,
-            magFilter = .Linear,
+            minFilter = .Nearest,
+            magFilter = .Nearest,
             mipmapFilter = .Nearest,
             addressModeU = .ClampToEdge,
             addressModeV = .ClampToEdge,

@@ -55,9 +55,9 @@ init :: proc() {
     window.set_size(uint(screen_size.x), uint(screen_size.y))
 
     triangle = graphics.make_mesh([]graphics.Vertex{
-        {position={+0.0, +0.5, 0.0}, texcoord={0.5, 0.0}, color={1, 0, 0, 0.9}},
-        {position={-0.5, -0.5, 0.0}, texcoord={0.0, 1.0}, color={0, 1, 0, 0.8}},
-        {position={+0.5, -0.5, 0.0}, texcoord={1.0, 1.0}, color={0, 0, 1, 0.7}},
+        {position={+0.0, +0.5, 0.0}, texcoord={0.5, 0.0}, color={1, 0, 0, 1.0}},//0.9}},
+        {position={-0.5, -0.5, 0.0}, texcoord={0.0, 1.0}, color={0, 1, 0, 1.0}},//0.8}},
+        {position={+0.5, -0.5, 0.0}, texcoord={1.0, 1.0}, color={0, 0, 1, 1.0}},//0.7}},
     }, {0, 1, 2})
     img := []u32{
         0xffffffff, 0xff0000ff, 0xffffffff, 0xff000000,
@@ -131,7 +131,7 @@ init :: proc() {
     graphics.play(&brainstem_anim, 0, true)
 
     my_light = graphics.make_point_light({0, -160, -320}, {1, 1, 0, 1}, 600)
-    sun_light = graphics.make_directional_light({-0.75, -0.25, 0}, {1, 1, 1, 1})
+    sun_light = graphics.make_directional_light({-0.25, -0.5, -0.75}, {1, 1, 1, 1})
     spot_light = graphics.make_spot_light({0, 0, 0}, {0, -1, 0}, math.to_radians_f32(45), math.to_radians_f32(60), {0, 0, 1, 1}, 600)
 
     brick_color = graphics.make_texture_from_image(#load("resources/brick4/basecolor.jpg"))
@@ -259,8 +259,8 @@ draw :: proc(a: f64, dt: f64) {
     graphics.draw_camera(cam2, cam2_trans)
 
     graphics.draw_mesh(triangle, brick_mat, triangle_trans, double_sided=true)
-    graphics.draw_sprite(mat2, quad_trans, material_params={clip_rect = {64, 64, 128, 128}, base_color_mul = {1, 0, 0, 0.2}}) //frasier
-    graphics.draw_mesh(quad, metal_mat, floor_trans)//, material_params={base_color_mul={1,1,1,0.9}})
+    graphics.draw_sprite(mat2, quad_trans, material_params=graphics.mat_params(clip_rect = {64, 64, 128, 128}, base_color_mul = {1, 0, 0}, alpha_mul=0.2)) //frasier
+    graphics.draw_mesh(quad, metal_mat, floor_trans, material_params=graphics.mat_params(alpha_mul=0.9))
     plus_one := transform.world(floor_trans)
     plus_one[3].xyz += {0, 1, 0}
     //graphics.draw_mesh(quad, text_mat, plus_one, material_params={clip_rect=graphics.get_char(unifont, '@'), base_color_mul={1, 0, 1, 1}})

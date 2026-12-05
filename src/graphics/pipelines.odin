@@ -51,6 +51,13 @@ topology_constant := #partial [wgpu.PrimitiveTopology]f64 {
         .PointList = 2,
 }
 
+flip_cull := [wgpu.CullMode]wgpu.CullMode {
+        .Undefined = .Undefined,
+        .None = .None,
+        .Front = .Back,
+        .Back = .Front,
+}
+
 pipelines: [Stage_Key][Blend_Key][Primitive_Key]wgpu.RenderPipeline
 
 create_main_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgpu.FrontFace, cull_mode: wgpu.CullMode) -> (solid, trans: wgpu.RenderPipeline) {
@@ -183,7 +190,7 @@ create_shadow_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgp
             entryPoint = "solid_shadow",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = .RGBA8Unorm,
+                format = .RGBA16Float,
                 writeMask = wgpu.ColorWriteMaskFlags_All,
                 blend = &{
                     color = {
@@ -192,10 +199,10 @@ create_shadow_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgp
                         dstFactor = .Src,
                     },
                     alpha = {
-                        operation = .Add,
+                        operation = .Max,
                         srcFactor = .One,
-                        dstFactor = .Zero,
-                    }
+                        dstFactor = .One,
+                    },
                 }
             },
             constantCount = len(constants),
@@ -231,7 +238,7 @@ create_shadow_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgp
             entryPoint = "trans_shadow",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = .RGBA8Unorm,
+                format = .RGBA16Float,
                 writeMask = wgpu.ColorWriteMaskFlags_All,
                 blend = &{
                     color = {
@@ -240,9 +247,9 @@ create_shadow_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgp
                         dstFactor = .Src,
                     },
                     alpha = {
-                        operation = .Add,
+                        operation = .Max,
                         srcFactor = .One,
-                        dstFactor = .Zero,
+                        dstFactor = .One,
                     },
                 },
             },

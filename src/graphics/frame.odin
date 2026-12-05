@@ -1020,7 +1020,7 @@ draw_shadow_pass :: proc(command_encoder: wgpu.CommandEncoder, pass: Shadow_Pass
             loadOp = .Clear,
             storeOp = .Store,
             depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
-            clearValue = {1, 1, 1, 1},
+            clearValue = {1, 1, 1, 0},
         },
         depthStencilAttachment = &wgpu.RenderPassDepthStencilAttachment{
             view = a.depth,
