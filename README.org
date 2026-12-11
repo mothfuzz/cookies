@@ -46,10 +46,9 @@ Current features:
     - ogg, wav, mp3 supported on both desktop & web, other formats vary by platform
 
 Planned major features:
-- exporting engine functionality to shared libraries
-- FFI wrappers for various scripting languages
+- exporting engine functionality to a shared library
 - dynamic mod loading on desktop platforms
-- deterministic gamestate, serializability, saving and loading
+- fully serializabile game state + saving and loading
 - minor features listed in TODO.org
 
 Not planned:

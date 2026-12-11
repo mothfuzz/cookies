@@ -9,26 +9,31 @@
   - maybe rewrite loading procs on web to fit 'naturally' since they're already async
   - probably needs handle-based resources, not pointers
   - should fetch on web from the static serving directory, rather than panic
+
+- scene package
+   - move collision data the hell out of glTF - expose a format-agnostic Scene struct returned by import procs that can be queried by the user to populate collision/AI/navmesh structures themselves
+   - don't decode, but do canonicalize/load buffers into slices. graphics should not be doing file I/O
+   - should also feed spatial/Tri_Mesh but spatial should not import scene, it should take slices
   
 - big collision rewrite (spatial2):
-  - move collision data the hell out of glTF - expose a format-agnostic Scene struct returned by import procs that can be queried by the user to populate collision/AI/navmesh structures themselves
-  - on that note, separate acceleration structure for Tri_Mesh, expose insert_geometry() or insert_tri_mesh() or something to delineate
+  - no Tri_Mesh in the Shape union, use a separate acceleration structure entirely, expose insert_geometry() or insert_tri_mesh() or something to delineate
   - implement shape->triangle tests for arbitrary move() colliders
   - raycasts!!! for each shape. ...Analytical or GJK?
 
 - clean up ui_draw_* functions to be more architecturally similar to the rest of the renderer (might have to rethink coordinate systems...)
 - actually, scratch that. Get rid of UI. add a depth_clear flag to Camera. (what about ordering?? another sort?)
 - render to a UI camera with depth clear and its own layer_mask, draw_rect unlit, use z_2d/z_layer, boom.
-- font improvements go here, too. Move actual rendering out of font.odin and into commands.odin, have font.odin expose iterators (and coloring, markup, wobble, user char procs, whatever)
+- font improvements go here, too. Move actual rendering out of font.odin and into commands.odin, have font.odin expose iterators (and coloring, markup, wobble, user char procs, whatever can come naturally later)
 
 - rewrite main.odin to be a better testbed/demo program to showcase engine's capabilities
 
-- gamepad support via SDL's gamepad facilities (possibly need another API for Web, or limit to desktop-only)
+- gamepad support via SDL's gamepad facilities and web gamepad API
 - also on that note, typing text, mouse wheel, more keys, etc
 
 - more simple rendering primitives - lines are done, so we need '3d' - fill-boxes, procedural spheres, collider shapes, etc.
 
 - audio settings (mainly just be able to set volume & pitch dynamically)
+  - groups/busses (audio analogue to graphics.Layer_Mask)
 
 post-1.0 features:
 
