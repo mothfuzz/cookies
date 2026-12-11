@@ -28,23 +28,38 @@
 
 - more simple rendering primitives - lines are done, so we need '3d' - fill-boxes, procedural spheres, collider shapes, etc.
 
-- simple non-shadery postprocessing parameters (logical resolution as mentioned, LUTs, exposure/gamma settings)
-- maybe have all these in a different Screen_Uniforms buffer separate from Camera_Uniforms
-- this should be done AFTER logical resolution, as it should simply operate on the output buffer
-- optional HDR/LDR switch, khronos PBR Neutral tonemapping, render to float textures
-
 - audio settings (mainly just be able to set volume & pitch dynamically)
 
 post-1.0 features:
 
-- expose "lib" package which re-imports all functionality so we don't have a dozen imports per project (a 'prelude' to use rust terms)
-- optionally use this lib package as an API surface, in order to expose dynamic loading via .dll/.so/whatever.
+- expose "lib" package which can dynamically load the engine's API surface (define surfaces per-package)
 - once you have dynamic loading, add modding/scripting subsystem
   - modding should be Odin-only - don't bottleneck my favorite language to the C ABI. Just dynamically load DLLs with a defined contract (init/tick/draw/quit).
   - scripting should take the SWIG approach of binding the engine via each language's own native libraries, i.e. pocketpy, mruby, lua, NOT via FFI.
   - we don't want to manually write all of it. That would be ass. Maybe just let gamedevs expose per-game scripting facades, not the whole engine...
+  - maybe use an inline asm trampoline? maybe bind libffi? Maybe just settle for a fixed max arg count and use when argc==0 else when argc==1 etc etc
+    - but with multiple return values that would blow up incredibly fast.
 
-- fix transmission system to be more physically-based, possibly using an SSS map / compute thickness from shadow map (if present)
+- Transmission Rework:
+  - KHR_materials_transmission, KHR_materials_diffuse_transmission, KHR_materials_ior, KHR_materials_volume
+  - the above mostly model local order-independent lighting, BUT, refraction & blurring need the following:
+  - Phenomenological Transparency - add refraction/blurring/colored transmission properties to WBOIT chain - requires rendering opaque to background tex & sampling it, rather than the pass structure we have now.
+    - (WebGPU doesn't universally support dual-source AND you can't sample a texture bound for writing)
+  - possibly support depth peeling as an additional quality/performance tuner
+  - not sure if PT and/or depth peeling handles volumetric transmission, or if I need to use nearest-opaque or sample depth from the shadow map
+  - also, use transmitted rgb for shadow map multiply blend, not base color rgb with tints & alpha as current
+  - alpha then just becomes screen coverage
+
+- HDR Rework:
+  - simple non-shadery postprocessing parameters (logical resolution as mentioned, LUTs, exposure/gamma settings)
+  - maybe have all these in a different Screen_Uniforms buffer separate from Camera_Uniforms
+  - this should be done AFTER logical resolution, as it should simply operate on the output buffer
+  - optional HDR/LDR switch, khronos PBR Neutral tonemapping by default (maybe select tonemapper? maybe user-provided? idk), render to float textures
+  - MAYBE thresholdless bloom with the mip-chain thing from call of duty (Jimenez et al), as it's more physical and less artist-driven, even if it is approximate
+  - lerp between two LUTs?
+  - need to decide on color space and resolve order (encode, tonemap, LUT, bloom, need to be in a specific order).
+
+- clustered forward decals (need to think how it'll interact with shadow maps / transmission rework)
 
 - ktx2 support
   1. parse ktx2 natively in Odin, don't pull in libktx. It's huge.
