@@ -121,6 +121,8 @@ make_mips :: proc(input: []u32, size: [2]uint, include_original: bool = false, f
     return
 }
 
+// TODO: instead of generate_mips, use Mipmapping enum
+
 make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false) -> (tex: Texture) {
     tex.alpha.lo = 1
     tex.alpha.hi = 0
