@@ -649,7 +649,7 @@ fn apply_fog(in_position: vec4<f32>, in_color: vec4<f32>) -> vec4<f32> {
 fn solid_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
-    let dy = dpdx(in.texcoord);
+    let dy = dpdy(in.texcoord);
     let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if(base_color.a < 0.99) {
         discard;
@@ -676,7 +676,7 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
     var out: TransOut;
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
-    let dy = dpdx(in.texcoord);
+    let dy = dpdy(in.texcoord);
     let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
@@ -706,7 +706,7 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
 fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
-    let dy = dpdx(in.texcoord);
+    let dy = dpdy(in.texcoord);
     let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if base_color.a < 0.99 {
         discard;
@@ -718,7 +718,7 @@ fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
 fn trans_shadow(in: VSOut) -> @location(0) vec4<f32> {
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
-    let dy = dpdx(in.texcoord);
+    let dy = dpdy(in.texcoord);
     let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
