@@ -322,6 +322,7 @@ render_frame :: proc() {
         clear_frame()
     }*/
     defer clear_frame()
+    defer clear_ui()
 
     
     //prepare the screen surface

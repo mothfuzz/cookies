@@ -31,7 +31,8 @@ ui_attributes := []wgpu.VertexAttribute{
     {format = .Float32x4, offset = 0 * size_of([4]f32), shaderLocation = 0}, //fill_rect
     {format = .Float32x4, offset = 1 * size_of([4]f32), shaderLocation = 1}, //clip_rect
     {format = .Float32x4, offset = 2 * size_of([4]f32), shaderLocation = 2}, //color
-    {format = .Uint32, offset = 3 * size_of([4]f32), shaderLocation = 3}, //sampling_mode
+    {format = .Uint32, offset = 3 * size_of([4]f32) + 0 * size_of(u32), shaderLocation = 3}, //sampling_mode
+    {format = .Uint32, offset = 3 * size_of([4]f32) + 1 * size_of(u32), shaderLocation = 4}, //snapping_mode
 }
 
 UI_Builtin_Texture :: enum u8 {
@@ -49,6 +50,11 @@ UI_Sampling_Mode :: enum u32 {
     Coverage = 1,
 }
 
+UI_Snapping_Mode :: enum u32 {
+    Fractional = 0,
+    Integer = 1,
+}
+
 ui_sampling_mode :: proc(texture: UI_Texture) -> UI_Sampling_Mode {
     switch _ in texture {
     case Texture: return .Color
@@ -62,6 +68,7 @@ UI_Instance :: struct {
     clip_rect: [4]f32,
     color: [4]f32,
     sampling_mode: UI_Sampling_Mode,
+    snapping_mode: UI_Snapping_Mode,
 }
 
 UI_Draw :: struct {
@@ -85,7 +92,7 @@ ui_clip :: proc(rect: [4]f32) {
     append(&ui_commands, UI_Clip(rect))
 }
 
-ui_draw_quad :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32, color: [4]f32) {
+ui_draw_quad :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32, color: [4]f32, snapping_mode: UI_Snapping_Mode = .Fractional) {
     if len(ui_commands) == 0 {
         append(&ui_commands, UI_Draw{texture, 0, 1})
     } else {
@@ -97,7 +104,7 @@ ui_draw_quad :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32, 
             else do append(&ui_commands, UI_Draw{texture, len(ui_instances), 1})
         }
     }
-    append(&ui_instances, UI_Instance{fill_rect, clip_rect, linalg.vector4_srgb_to_linear(color), ui_sampling_mode(texture)})
+    append(&ui_instances, UI_Instance{fill_rect, clip_rect, linalg.vector4_srgb_to_linear(color), ui_sampling_mode(texture), snapping_mode})
 }
 
 init_ui :: proc() {
@@ -193,11 +200,16 @@ delete_ui :: proc() {
 }
 
 ui_draw_rect :: proc(rect: [4]f32, color: [4]f32 = 1) {
-    ui_draw_quad(.White, rect, 0, color)
+    ui_draw_quad(.White, rect, 0, color, .Integer)
 }
 
 ui_draw_icon :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32 = 0, color: [4]f32 = 1) {
-    ui_draw_quad(texture, fill_rect, clip_rect, color)
+    //icon should be self-sized and centered in fill_rect, don't stretch it
+    x := fill_rect[0] + (fill_rect[2] - clip_rect[2])/2
+    y := fill_rect[1] + (fill_rect[3] - clip_rect[3])/2
+    w := clip_rect[2]
+    h := clip_rect[3]
+    ui_draw_quad(texture, {x, y, w, h}, clip_rect, color, .Integer)
 }
 
 ui_draw_text :: proc(text: string, font: Font, size: f32, position: [2]f32, color: [4]f32 = 1, spacing: f32 = 0, vertical_align: Vertical_Align = .Top, blur: f32 = 0) {
@@ -245,11 +257,11 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
     for cmd in ui_commands {
         switch cmd in cmd {
         case UI_Clip:
-            rect := cmd
-            rect[0] = max(rect[0], 0)
-            rect[1] = max(rect[1], 0)
-            rect[2] = min(rect[2], screen_resolution.x)
-            rect[3] = min(rect[3], screen_resolution.y)
+            x0 := clamp(cmd[0], 0, screen_resolution.x)
+            y0 := clamp(cmd[1], 0, screen_resolution.y)
+            x1 := clamp(cmd[0]+cmd[2], 0, screen_resolution.x)
+            y1 := clamp(cmd[1]+cmd[3], 0, screen_resolution.y)
+            rect := [4]f32{x0, y0, x0 + x1, y0 + y1}
             wgpu.RenderPassEncoderSetScissorRect(render_pass, **cast([4]u32)(rect))
         case UI_Draw:
             texture_view: wgpu.TextureView
@@ -277,11 +289,14 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
             wgpu.BindGroupRelease(bind_group)
         }
     }
-    clear(&ui_commands)
-    clear(&ui_instances)
 
     wgpu.RenderPassEncoderEnd(render_pass)
     wgpu.RenderPassEncoderRelease(render_pass)
+}
+
+clear_ui :: proc() {
+    clear(&ui_commands)
+    clear(&ui_instances)
 }
 
 

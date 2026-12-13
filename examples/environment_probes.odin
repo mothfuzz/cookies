@@ -35,6 +35,7 @@ skybox: graphics.Texture
 
 mu_ctx: mu.Context
 mu_atlas: graphics.Mask
+mu_window_name :: "background color"
 
 Reflect_Mode :: enum {
     Probe,
@@ -131,14 +132,17 @@ tick :: proc() {
     if input.key_pressed(.Key_P) {
         reflect_mode = .Probe
         cam.background.environment = skybox
+        mu.get_container(&mu_ctx, mu_window_name).open = false
     }
     if input.key_pressed(.Key_E) {
         reflect_mode = .Environment
         cam.background.environment = skybox
+        mu.get_container(&mu_ctx, mu_window_name).open = false
     }
     if input.key_pressed(.Key_C) {
         reflect_mode = .Color
         cam.background.environment = graphics.trans_cubemap
+        mu.get_container(&mu_ctx, mu_window_name).open = true
     }
 
     //cam_trans := transform.local(&cam_trans)
@@ -195,33 +199,31 @@ tick :: proc() {
         mu.input_mouse_up(&mu_ctx, mouse_x, mouse_y, .RIGHT)
     }
     mu.begin(&mu_ctx)
-    if reflect_mode == .Color {
-        if mu.begin_window(&mu_ctx, "background color", {0, 0, 256, 128}, {.NO_CLOSE}) {
-            h := mu.get_layout(&mu_ctx).body.h
-            mu.layout_row(&mu_ctx, {16, -h, -1}, mu.get_layout(&mu_ctx).body.h)
+    if mu.begin_window(&mu_ctx, mu_window_name, {0, 0, 256, 128}, {.CLOSED}) {
+        h := mu.get_layout(&mu_ctx).body.h
+        mu.layout_row(&mu_ctx, {16, -h, -1}, mu.get_layout(&mu_ctx).body.h)
 
-            mu.layout_begin_column(&mu_ctx)
-            mu.layout_row(&mu_ctx, {-1})
-            mu.label(&mu_ctx, "R:")
-            mu.label(&mu_ctx, "G:")
-            mu.label(&mu_ctx, "B:")
-            mu.layout_end_column(&mu_ctx)
+        mu.layout_begin_column(&mu_ctx)
+        mu.layout_row(&mu_ctx, {-1})
+        mu.label(&mu_ctx, "R:")
+        mu.label(&mu_ctx, "G:")
+        mu.label(&mu_ctx, "B:")
+        mu.layout_end_column(&mu_ctx)
 
-            mu.layout_begin_column(&mu_ctx)
-            mu.layout_row(&mu_ctx, {-1})
-            mu.slider(&mu_ctx, &cam.background.color.r, 0, 1)
-            mu.slider(&mu_ctx, &cam.background.color.g, 0, 1)
-            mu.slider(&mu_ctx, &cam.background.color.b, 0, 1)
-            mu.layout_end_column(&mu_ctx)
+        mu.layout_begin_column(&mu_ctx)
+        mu.layout_row(&mu_ctx, {-1})
+        mu.slider(&mu_ctx, &cam.background.color.r, 0, 1)
+        mu.slider(&mu_ctx, &cam.background.color.g, 0, 1)
+        mu.slider(&mu_ctx, &cam.background.color.b, 0, 1)
+        mu.layout_end_column(&mu_ctx)
 
-            mu.layout_begin_column(&mu_ctx)
-            mu.layout_row(&mu_ctx, {-1}, -1)
-            rect := mu.layout_next(&mu_ctx)
-            mu.draw_rect(&mu_ctx, rect, graphics.rgba(mu.Color, cam.background.color))
-            mu.layout_end_column(&mu_ctx)
+        mu.layout_begin_column(&mu_ctx)
+        mu.layout_row(&mu_ctx, {-1}, -1)
+        rect := mu.layout_next(&mu_ctx)
+        mu.draw_rect(&mu_ctx, rect, graphics.rgba(mu.Color, cam.background.color))
+        mu.layout_end_column(&mu_ctx)
 
-            mu.end_window(&mu_ctx)
-        }
+        mu.end_window(&mu_ctx)
     }
     mu.end(&mu_ctx)
 
@@ -249,7 +251,7 @@ draw :: proc(alpha, delta: f64) {
             for c in var.str {
                 clip := graphics.xywh(mu.default_atlas[mu.DEFAULT_ATLAS_FONT + int(c)])
                 fill := [4]f32{f32(var.pos.x)+x, f32(var.pos.y), clip[2], clip[3]}
-                graphics.ui_draw_quad(mu_atlas, fill, clip, graphics.rgba(var.color))
+                graphics.ui_draw_icon(mu_atlas, fill, clip, graphics.rgba(var.color))
                 x += clip[2]
             }
         }
