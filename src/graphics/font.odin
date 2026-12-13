@@ -1,55 +1,157 @@
 package graphics
-import stbtt "vendor:stb/truetype"
 import "cookies:transform" //for 3d text
 
-/*
-we're gonna do this how stb_truetype wants us to do it.
-Pack an atlas.
-Use instancing - the geometry is just a single quad.
-Transform vertices according to current_point & the current char's recorded width/height.
-Upload the whole texture as an atlas, use the sub-coordinates as instanced data.
-*/
+import "core:log"
+import fons "vendor:fontstash"
 
 Font_Key :: struct {
     path: cstring,
-    size: uint,
 }
 
 Font :: struct {
     using key: Font_Key,
-    texture: Texture,
-    material: Material,
-    baked_chars: []stbtt.bakedchar,
-    height: f32,
+    id: int,
 }
 
-FONT_RES :: 512
-make_font_from_file :: proc(filedata: []byte, font_size: uint, num_chars: uint = 128) -> (font: Font) {
-    bitmap := make([]u8, FONT_RES*FONT_RES)
-    defer delete(bitmap)
-    font.baked_chars = make([]stbtt.bakedchar, num_chars)
-    stbtt.BakeFontBitmap(raw_data(filedata), 0, f32(font_size), raw_data(bitmap), FONT_RES, FONT_RES, 0, i32(num_chars), raw_data(font.baked_chars))
-    //convert it into an RGBA texture...
-    image := make([]u32, FONT_RES*FONT_RES)
-    defer delete(image)
-    for pixel, i in image {
-        if(bitmap[i] > 0) {
-            image[i] = (u32(bitmap[i]) << 24) | 0xffffff
-        }
+Font_Context :: struct {
+    using ctx: fons.FontContext,
+    atlas: Mask,
+}
+
+font_ctx: Font_Context
+
+FONT_ATLAS_INITIAL_SIZE :: #config(FONT_ATLAS_INITIAL_SIZE, 512)
+init_fonts :: proc() {
+    fons.Init(&font_ctx, FONT_ATLAS_INITIAL_SIZE, FONT_ATLAS_INITIAL_SIZE, .TOPLEFT)
+}
+
+delete_fonts :: proc() {
+    fons.Destroy(&font_ctx)
+    if font_ctx.atlas.image != nil {
+        delete_mask(font_ctx.atlas)
     }
-    font.texture = make_texture(image, FONT_RES)
-    font.material = make_material(base_color=font.texture, filtering=false)
-    font.height = f32(font_size)
+}
+
+update_fonts :: proc() {
+    dirty: [4]f32
+    changed := fons.ValidateTexture(&font_ctx, &dirty)
+    if font_ctx.width != int(font_ctx.atlas.width) || font_ctx.height != int(font_ctx.atlas.height) {
+        if font_ctx.atlas.image != nil {
+            delete_mask(font_ctx.atlas)
+        }
+        font_ctx.atlas = make_mask(font_ctx.textureData, {uint(font_ctx.width), uint(font_ctx.height)})
+    } else if changed {
+        update_mask(font_ctx.atlas, font_ctx.textureData, ([4]uint)(dirty))
+    }
+}
+
+add_font :: proc(filedata: []byte, name: string = "", fallbacks: []Font = nil) -> (font: Font) {
+    font.id = fons.AddFontMem(&font_ctx, name, filedata, false)
+    for fallback in fallbacks {
+        add_fallback_font(font, fallback)
+    }
     return
 }
-delete_font :: proc(font: Font) {
-    delete(font.baked_chars)
-    delete_material(font.material)
-    delete_texture(font.texture)
+
+add_fallback_font :: proc(font: Font, fallback: Font) {
+    ok := fons.AddFallbackFont(&font_ctx, font.id, fallback.id)
+    if !ok {
+        log.error("Unable to add fallback font.")
+    }
+}
+
+Vertical_Align :: enum {
+    Top,
+    Middle,
+    Bottom,
+    Baseline,
+}
+
+fons_vertical_align := [Vertical_Align]fons.AlignVertical{
+        .Top = .TOP,
+        .Middle = .MIDDLE,
+        .Bottom = .BOTTOM,
+        .Baseline = .BASELINE,
+}
+
+Text_Params :: struct {
+    font: Font,
+    size: f32, //0 = don't set the state
+    position: [2]f32, //0 = 0
+    spacing: f32, //0 = default spacing/kerning
+    vertical_align: Vertical_Align, //defaults to top
+    blur: f32, //0 = no blur
+}
+
+Text_Iterator :: struct {
+    it: fons.TextIter,
+}
+
+Char :: struct {
+    fill_rect: [4]f32,
+    clip_rect: [4]f32,
+}
+
+make_text_iterator :: proc(text: string, params: Text_Params) -> Text_Iterator {
+    fons.PushState(&font_ctx)
+    fons.SetFont(&font_ctx, params.font.id)
+    if params.size != 0 {
+        fons.SetSize(&font_ctx, params.size)
+    }
+    fons.SetAlignVertical(&font_ctx, fons_vertical_align[params.vertical_align])
+    fons.SetSpacing(&font_ctx, params.spacing)
+    fons.SetBlur(&font_ctx, params.blur)
+    it := fons.TextIterInit(&font_ctx, **params.position, text)
+    fons.PopState(&font_ctx)
+    return Text_Iterator{it}
+}
+iterate_text :: proc(it: ^Text_Iterator) -> (char: Char, ok: bool) {
+    quad: fons.Quad
+    ok = fons.TextIterNext(&font_ctx, &it.it, &quad)
+    char.fill_rect[0] = quad.x0
+    char.fill_rect[1] = quad.y0
+    char.fill_rect[2] = quad.x1 - quad.x0
+    char.fill_rect[3] = quad.y1 - quad.y0
+    char.clip_rect[0] = quad.s0 * f32(font_ctx.width)
+    char.clip_rect[1] = quad.t0 * f32(font_ctx.height)
+    char.clip_rect[2] = (quad.s1 - quad.s0) * f32(font_ctx.width)
+    char.clip_rect[3] = (quad.t1 - quad.t0) * f32(font_ctx.height)
+    return
+}
+text_metrics :: proc(params: Text_Params) -> (ascender, descender, line_height: f32) {
+    fons.PushState(&font_ctx)
+    fons.SetFont(&font_ctx, params.font.id)
+    if params.size != 0 {
+        fons.SetSize(&font_ctx, params.size)
+    }
+    fons.SetAlignVertical(&font_ctx, fons_vertical_align[params.vertical_align])
+    fons.SetSpacing(&font_ctx, params.spacing)
+    fons.SetBlur(&font_ctx, params.blur)
+    ascender, descender, line_height = fons.VerticalMetrics(&font_ctx)
+    fons.PopState(&font_ctx)
+    return
+}
+text_bounds :: proc(text: string, params: Text_Params) -> (advance: f32, bounds: [4]f32) {
+    fons.PushState(&font_ctx)
+    fons.SetFont(&font_ctx, params.font.id)
+    if params.size != 0 {
+        fons.SetSize(&font_ctx, params.size)
+    }
+    fons.SetAlignVertical(&font_ctx, fons_vertical_align[params.vertical_align])
+    fons.SetSpacing(&font_ctx, params.spacing)
+    fons.SetBlur(&font_ctx, params.blur)
+    rect: [4]f32
+    advance = fons.TextBounds(&font_ctx, text, **params.position, &rect)
+    bounds[0] = rect[0]
+    bounds[1] = rect[1]
+    bounds[2] = rect[2] - rect[0]
+    bounds[3] = rect[3] - rect[1]
+    fons.PopState(&font_ctx)
+    return
 }
 
 //returns char for use in clip_rect
-get_char :: proc(font: Font, c: rune) -> (clip_rect: [4]f32) {
+/*get_char :: proc(font: Font, c: rune) -> (clip_rect: [4]f32) {
     quad: stbtt.aligned_quad
     x, y: f32
     stbtt.GetBakedQuad(raw_data(font.baked_chars), FONT_RES, FONT_RES, i32(c), &x, &y, &quad, true)
@@ -141,3 +243,4 @@ draw_text :: proc(text: string, font: Font, trans: transform.Transform = nil, co
     }
 
 }
+*/

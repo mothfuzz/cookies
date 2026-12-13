@@ -4,6 +4,7 @@ import "vendor:wgpu"
 import stbi "vendor:stb/image"
 import "core:math"
 import "core:log"
+import "core:slice"
 
 Texture_Key :: struct {
     path: cstring,
@@ -62,7 +63,7 @@ make_scaled_image_bilinear :: proc(input: []u32, in_size, out_size: [2]uint) -> 
         for j in 0..<out_size.x {
             //bilinear
             x := clamp((f32(j)+0.5)/scale.x-0.5, 0, f32(in_size.x-1))
-            y := clamp((f32(i)+0.0)/scale.y-0.5, 0, f32(in_size.y-1))
+            y := clamp((f32(i)+0.5)/scale.y-0.5, 0, f32(in_size.y-1))
             xi := uint(x)
             yi := uint(y)
             dx := x - f32(xi)
@@ -246,14 +247,14 @@ pixels_byte_to_word :: proc(in_pixels: []byte, x, y: uint) -> (out_pixels: []u32
 decode_image :: proc(img: []byte) -> (img_u32: []u32, x, y: uint) {
     imgx, imgy, imgc: i32
     img := stbi.load_from_memory(raw_data(img), i32(len(img)), &imgx, &imgy, &imgc, 4)
+    defer stbi.image_free(img)
     if img == nil {
         log.error("Failed to parse image!")
     }
 
+    img_u32 = slice.clone(slice.reinterpret([]u32, img[:imgx*imgy*4])) //clone because we don't want to mix allocators
     x = uint(imgx)
     y = uint(imgy)
-    img_u32 = pixels_byte_to_word(img[:x*y*4], x, y)
-    stbi.image_free(img)
     
     return
 }
@@ -404,4 +405,68 @@ make_render_texture :: proc(size: [2]uint, format: wgpu.TextureFormat, multisamp
     tex.width = f32(size.x)
     tex.height = f32(size.y)
     return
+}
+
+Mask :: struct {
+    image: wgpu.Texture,
+    view: wgpu.TextureView,
+    width, height: f32,
+}
+
+make_mask :: proc(pixels: []byte, size: [2]uint) -> (mask: Mask) {
+    mask.image = wgpu.DeviceCreateTexture(ren.device, &{
+        usage = {.TextureBinding, .CopyDst},
+        dimension = ._2D,
+        size = {
+            width = u32(size.x),
+            height = u32(size.y),
+            depthOrArrayLayers = 1,
+        },
+        format = .R8Unorm,
+        mipLevelCount = 1,
+        sampleCount = 1,
+    })
+    wgpu.QueueWriteTexture(ren.queue, &{texture = mask.image},
+                           raw_data(pixels),
+                           len(pixels),
+                           &{
+                               bytesPerRow = u32(size.x),
+                               rowsPerImage = u32(size.y),
+                           },
+                           &{
+                               width = u32(size.x),
+                               height = u32(size.y),
+                               depthOrArrayLayers=1,
+                           },
+                          )
+    mask.view = wgpu.TextureCreateView(mask.image, &{arrayLayerCount=1, mipLevelCount=1})
+    mask.width = f32(size.x)
+    mask.height = f32(size.y)
+    return
+}
+
+delete_mask :: proc(mask: Mask) {
+    wgpu.TextureRelease(mask.image)
+    wgpu.TextureViewRelease(mask.view)
+}
+
+//rect: x0, y0, x1, y1 (exclusive)
+update_mask :: proc(mask: Mask, pixels: []byte, rect: [4]uint) {
+    x := u32(rect[0])
+    y := u32(rect[1])
+    w := u32(rect[2] - rect[0])
+    h := u32(rect[3] - rect[1])
+    mask_w := u32(mask.width)
+    mask_h := u32(mask.height)
+    if x+w > mask_w || y+h > mask_h {
+        log.error("Cannot update mask, rect out of bounds.")
+        return
+    }
+    if len(pixels) != int(mask_w * mask_h) {
+        log.error("Cannot update mask, pixel data wrong size.")
+        return
+    }
+    data := &pixels[x + y * mask_w]
+    size := uint((h-1) * mask_w + w)
+    wgpu.QueueWriteTexture(ren.queue, &{texture=mask.image, origin={x, y, 0}}, data, size, &{0, mask_w, h}, &{w, h, 1})
 }

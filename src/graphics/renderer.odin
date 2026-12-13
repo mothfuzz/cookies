@@ -233,6 +233,7 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
 
     init_defaults()
     init_ui()
+    init_fonts()
 
     make_mipmapping()
 
@@ -245,7 +246,6 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
 
 }
 
-ctx: runtime.Context
 init :: proc(surface_proc: proc(wgpu.Instance)->wgpu.Surface, size: [2]uint) {
     screen_resolution = size
     ren.instance = wgpu.CreateInstance(nil)
@@ -253,15 +253,15 @@ init :: proc(surface_proc: proc(wgpu.Instance)->wgpu.Surface, size: [2]uint) {
         log.panic("WebGPU not supported.")
     }
     ren.surface = surface_proc(ren.instance)
-    ctx = context
+    ren.ctx = context
     when ODIN_OS != .JS {
         wgpu.SetLogLevel(.Warn)
         wgpu.SetLogCallback(proc "c" (level: wgpu.LogLevel, message: wgpu.StringView, userdata: rawptr) {
-            context = ctx
+            context = ren.ctx
             log.warn(message)
         }, nil)
     }
-    wgpu.InstanceRequestAdapter(ren.instance, &{compatibleSurface = ren.surface}, {callback=request_adapter, userdata1=&ctx})
+    wgpu.InstanceRequestAdapter(ren.instance, &{compatibleSurface = ren.surface}, {callback=request_adapter, userdata1=&ren.ctx})
 }
 
 when ODIN_OS != .JS {
@@ -278,6 +278,7 @@ quit :: proc() {
     if !ren.ready do return
 
     delete_frame()
+    delete_fonts()
     delete_ui()
     delete_defaults()
     delete_probe_capture()
@@ -356,6 +357,7 @@ render_frame :: proc() {
         wgpu.SurfacePresent(ren.surface)
     }
 
+    update_fonts()
     sort_batches()
     build_shadow_passes()
     bin_lights()

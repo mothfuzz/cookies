@@ -129,10 +129,10 @@ unload_scene :: proc(s: ^graphics.Scene) {
     graphics.delete_scene(s^)
 }
 load_font :: proc(font: ^graphics.Font) {
-    font^ = graphics.make_font_from_file(file_map.read(font.path), font.size)
+    font^ = graphics.add_font(file_map.read(font.path))
 }
 unload_font :: proc(font: ^graphics.Font) {
-    graphics.delete_font(font^)
+    //noop
 }
 import "cookies:audio"
 load_sound :: proc(s: ^audio.Sound) {

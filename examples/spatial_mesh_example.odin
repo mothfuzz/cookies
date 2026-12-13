@@ -26,6 +26,7 @@ spot_light: graphics.Spot_Light
 reflection_probe: graphics.Reflection_Probe
 
 font: graphics.Font
+font_upper: graphics.Font
 
 init :: proc() {
     window.set_size(Screen_Width, Screen_Height)
@@ -39,7 +40,8 @@ init :: proc() {
     transform.look_at(&cam_trans, {0, 0, -1})
     //graphics.look_at(&cam, {0, 1, 1}, {0, 0, -1})
 
-    font = graphics.make_font_from_file(#load("../resources/unifont.otf"), 16)
+    font_upper = graphics.add_font(#load("../resources/unifont_upper.otf"))
+    font = graphics.add_font(#load("../resources/unifont.otf"), fallbacks={font_upper})
 
     testmap = graphics.make_scene_from_file("testmap.gltf", #load("testmap.gltf"), make_tri_mesh=true)
     ball = graphics.make_scene_from_file("ball.gltf", #load("ball.gltf"))
@@ -56,7 +58,6 @@ quit :: proc() {
     transform.delete(ball_trans)
     graphics.delete_scene(testmap)
     graphics.delete_scene(ball)
-    graphics.delete_font(font)
     graphics.delete_reflection_probe(reflection_probe)
 }
 
@@ -143,8 +144,11 @@ draw :: proc(alpha, delta: f64) {
     material_params.emissive_mul = 0
     graphics.draw_mesh(ball.meshes[0], ball.materials[0], ball_trans, material_params)
     graphics.draw_scene(testmap)
-    graphics.ui_draw_text("WASD to move ball", font, {-Screen_Width/2+2, Screen_Height/2}, 1)
-    graphics.ui_draw_text("Arrow keys to move camera", font, {-Screen_Width/2+2, Screen_Height/2-18}, 1)
+    graphics.ui_draw_text("WASD to move ball", font, 16, {0, 16*0})
+    graphics.ui_draw_text("Arrow keys to move camera", font, 16, {0, 16*1})
+    graphics.ui_draw_text("こんにちわ!!!!!", font, 16, {0, 16*2})
+    graphics.ui_draw_text("🐱🐱🐱🐱🐱🐱", font, 32, {0, 16*3})
+    
 }
 
 main :: proc() {

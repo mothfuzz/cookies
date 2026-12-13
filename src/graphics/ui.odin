@@ -2,9 +2,6 @@ package graphics
 
 import "vendor:wgpu"
 
-//set up graphics pipeline & renderpass
-//(renders to screen.)
-
 ui_shader: wgpu.ShaderModule
 ui_pipeline: wgpu.RenderPipeline
 ui_pipeline_layout: wgpu.PipelineLayout
@@ -20,15 +17,86 @@ ui_layout_entries := []wgpu.BindGroupLayoutEntry{
     },
     wgpu.BindGroupLayoutEntry{
         binding = 1,
-        visibility = {.Fragment},
+        visibility = {.Vertex, .Fragment},
         texture = {sampleType = .Float, viewDimension = ._2D},
     },
+    wgpu.BindGroupLayoutEntry{
+        binding = 2,
+        visibility = {.Vertex},
+        buffer = {type = .Uniform},
+    }
 }
 ui_attributes := []wgpu.VertexAttribute{
-    {format = .Float32x4, offset = 0 * size_of([4]f32), shaderLocation = 0},
-    {format = .Float32x4, offset = 1 * size_of([4]f32), shaderLocation = 1},
-    {format = .Float32x4, offset = 2 * size_of([4]f32), shaderLocation = 2},
-    {format = .Float32x4, offset = 3 * size_of([4]f32), shaderLocation = 3},
+    {format = .Float32x4, offset = 0 * size_of([4]f32), shaderLocation = 0}, //fill_rect
+    {format = .Float32x4, offset = 1 * size_of([4]f32), shaderLocation = 1}, //clip_rect
+    {format = .Float32x4, offset = 2 * size_of([4]f32), shaderLocation = 2}, //color
+    {format = .Uint32, offset = 3 * size_of([4]f32), shaderLocation = 3}, //sampling_mode
+}
+
+UI_Builtin_Texture :: enum u8 {
+    White,
+    Font_Atlas,
+}
+UI_Texture :: union #no_nil {
+    UI_Builtin_Texture,
+    Texture,
+    Mask,
+}
+
+UI_Sampling_Mode :: enum u32 {
+    Color = 0,
+    Coverage = 1,
+}
+
+ui_sampling_mode :: proc(texture: UI_Texture) -> UI_Sampling_Mode {
+    switch _ in texture {
+    case Texture: return .Color
+    case Mask, UI_Builtin_Texture: return .Coverage
+    }
+    unreachable()
+}
+
+UI_Instance :: struct {
+    fill_rect: [4]f32,
+    clip_rect: [4]f32,
+    color: [4]f32,
+    sampling_mode: UI_Sampling_Mode,
+}
+
+UI_Draw :: struct {
+    texture: UI_Texture,
+    first_instance, instance_count: int,
+}
+
+UI_Clip :: distinct [4]f32
+
+UI_Command :: union {
+    UI_Draw,
+    UI_Clip,
+}
+
+ui_commands: [dynamic]UI_Command
+ui_instances: [dynamic]UI_Instance
+ui_instance_buffer := Growable_Buffer{usage={.Vertex, .CopyDst}}
+ui_screen_resolution_buffer: wgpu.Buffer
+
+ui_clip :: proc(rect: [4]f32) {
+    append(&ui_commands, UI_Clip(rect))
+}
+
+ui_draw_quad :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32, color: [4]f32) {
+    if len(ui_commands) == 0 {
+        append(&ui_commands, UI_Draw{texture, 0, 1})
+    } else {
+        switch &cmd in ui_commands[len(ui_commands)-1] {
+        case UI_Clip:
+            append(&ui_commands, UI_Draw{texture, len(ui_instances), 1})
+        case UI_Draw:
+            if cmd.texture == texture do cmd.instance_count += 1
+            else do append(&ui_commands, UI_Draw{texture, len(ui_instances), 1})
+        }
+    }
+    append(&ui_instances, UI_Instance{fill_rect, clip_rect, color, ui_sampling_mode(texture)})
 }
 
 init_ui :: proc() {
@@ -60,7 +128,7 @@ init_ui :: proc() {
             bufferCount = 1,
             buffers = &wgpu.VertexBufferLayout{
                 stepMode = .Instance,
-                arrayStride = size_of(UiInstanceData),
+                arrayStride = size_of(UI_Instance),
                 attributeCount = len(ui_attributes),
                 attributes = raw_data(ui_attributes),
             },
@@ -81,12 +149,12 @@ init_ui :: proc() {
         primitive = {
             topology = .TriangleList,
             cullMode = .Back,
-            frontFace = .CW,
+            frontFace = .CCW,
         },
         depthStencil = &{
             format = .Depth24PlusStencil8,
-            depthWriteEnabled = .True,
-            depthCompare = .LessEqual,
+            depthWriteEnabled = .False,
+            depthCompare = .Always,
         },
         multisample = {
             count = 4,
@@ -102,31 +170,7 @@ init_ui :: proc() {
     })
 }
 
-UiBatch :: struct {
-    bind_group: wgpu.BindGroup,
-    instances: [dynamic]UiInstanceData,
-}
-
-//buffer data
-UiInstanceData :: struct {
-    fill_rect: [4]f32,
-    color: [4]f32,
-    clip_rect: [4]f32,
-    z_index: [4]f32, //it's 4 so we don't run into alignment issues.
-}
-ui_batches: map[Texture]UiBatch
-z_index: f32 = 0 //so things are rendered in-order
-
-delete_ui_batches :: proc() {
-    for texture, &batch in ui_batches {
-        wgpu.BindGroupRelease(batch.bind_group)
-        delete(batch.instances)
-    }
-    delete(ui_batches)
-}
-
 delete_ui :: proc() {
-    delete_ui_batches()
     if ui_pipeline != nil {
         wgpu.RenderPipelineRelease(ui_pipeline)
     }
@@ -142,49 +186,25 @@ delete_ui :: proc() {
     if ui_sampler != nil {
         wgpu.SamplerRelease(ui_sampler)
     }
+    delete_buffer(ui_instance_buffer)
+    delete(ui_commands)
+    delete(ui_instances)
 }
 
-//base function for all UI drawing.
-//assumes fill_rect is normalized screen space xywh -1:+1 & clip_rect is texcoord space xywh 0:1...
-draw_ui :: proc(fill_rect: [4]f32, color: [4]f32, texture: Texture, clip_rect: [4]f32) {
-    if !(texture in ui_batches) {
-        bindings := []wgpu.BindGroupEntry{
-            {binding = 0, sampler = ui_sampler},
-            {binding = 1, textureView = texture.view},
-        }
-        ui_batches[texture] = UiBatch{
-            bind_group = wgpu.DeviceCreateBindGroup(ren.device, &{
-                layout = ui_bind_group_layout,
-                entryCount = len(bindings),
-                entries = raw_data(bindings),
-            }),
-            instances = make([dynamic]UiInstanceData),
-        }
-    }
-    batch := &ui_batches[texture]
-    append(&batch.instances, UiInstanceData{fill_rect, color, clip_rect, z_index})
-    z_index += 1
+ui_draw_rect :: proc(rect: [4]f32, color: [4]f32 = 1) {
+    ui_draw_quad(.White, rect, 0, color)
 }
 
-//0,0 is center, rect is -1:1 xywh, clip_rect is xywh, 0:w & 0:h of texture
-ui_draw_rect :: proc(rect: [4]f32, color: [4]f32 = 1, texture: Texture = white_tex, clip_rect: [4]f32 = 0) {
-    sx := f32(screen_resolution.x)/2
-    sy := f32(screen_resolution.y)/2
-    fill_rect := [4]f32{
-        rect[0]/sx,
-        rect[1]/sy,
-        rect[2]/sx,
-        rect[3]/sy,
+ui_draw_icon :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32 = 0, color: [4]f32 = 1) {
+    ui_draw_quad(texture, fill_rect, clip_rect, color)
+}
+
+ui_draw_text :: proc(text: string, font: Font, size: f32, position: [2]f32, color: [4]f32 = 1, spacing: f32 = 0, vertical_align: Vertical_Align = .Top, blur: f32 = 0) {
+    // TODO: split by newlines here
+    it := make_text_iterator(text, Text_Params{font, size, position, spacing, vertical_align, blur})
+    for char in iterate_text(&it) {
+        ui_draw_quad(.Font_Atlas, char.fill_rect, char.clip_rect, color)
     }
-    tx := texture.width
-    ty := texture.height
-    clip_rect := [4]f32{
-        clip_rect[0]/tx,
-        clip_rect[1]/ty,
-        (clip_rect[2]==0?tx:clip_rect[2])/tx,
-        (clip_rect[3]==0?ty:clip_rect[2])/ty,
-    }
-    draw_ui(fill_rect, color, texture, clip_rect)
 }
 
 render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder) {
@@ -200,11 +220,10 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
         },
         depthStencilAttachment = &wgpu.RenderPassDepthStencilAttachment{
             view = ren.main_textures.depth.view,
-            depthLoadOp = .Clear,
-            depthStoreOp = .Store,
+            depthLoadOp = .Load,
+            depthStoreOp = .Discard,
             stencilLoadOp = .Load,
             stencilStoreOp = .Store,
-            depthClearValue = 1.0,
         },
     })
 
@@ -212,22 +231,48 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
     wgpu.RenderPassEncoderSetViewport(render_pass, 0, 0, f32(screen_resolution.x), f32(screen_resolution.y), 0, 1)
     wgpu.RenderPassEncoderSetScissorRect(render_pass, 0, 0, u32(screen_resolution.x), u32(screen_resolution.y))
 
-    for tex, &batch in ui_batches {
-        if len(batch.instances) == 0 {
-            continue;
-        }
-        for &instance in batch.instances {
-            //preserve precision
-            instance.z_index = 1.0 - (instance.z_index / z_index)
-        }
-        wgpu.RenderPassEncoderSetBindGroup(render_pass, 0, batch.bind_group)
-        instance_buffer := wgpu.DeviceCreateBufferWithDataSlice(ren.device, &{usage={.Vertex, .CopyDst}}, batch.instances[:])
-        wgpu.RenderPassEncoderSetVertexBuffer(render_pass, 0, instance_buffer, 0, wgpu.BufferGetSize(instance_buffer))
-        wgpu.BufferRelease(instance_buffer)
-        wgpu.RenderPassEncoderDraw(render_pass, 6, u32(len(batch.instances)), 0, 0)
-        clear(&batch.instances)
+    screen_resolution := cast([2]f32)(screen_resolution)
+    if ui_screen_resolution_buffer == nil {
+        ui_screen_resolution_buffer = wgpu.DeviceCreateBufferWithDataSlice(ren.device, &{usage={.Uniform, .CopyDst}}, screen_resolution[:])
+    } else {
+        wgpu.QueueWriteBuffer(ren.queue, ui_screen_resolution_buffer, 0, raw_data(screen_resolution[:]), size_of([2]f32))
     }
-    z_index = 0
+    
+    write_buffer(&ui_instance_buffer, ui_instances[:])
+    wgpu.RenderPassEncoderSetVertexBuffer(render_pass, 0, ui_instance_buffer.buffer, 0, ui_instance_buffer.capacity)
+
+    for cmd in ui_commands {
+        switch cmd in cmd {
+        case UI_Clip:
+            wgpu.RenderPassEncoderSetScissorRect(render_pass, **cast([4]u32)(cmd))
+        case UI_Draw:
+            texture_view: wgpu.TextureView
+            switch texture in cmd.texture {
+            case Texture: texture_view = texture.view
+            case Mask: texture_view = texture.view
+            case UI_Builtin_Texture:
+                switch texture {
+                case .White: texture_view = white_tex.view
+                case .Font_Atlas: texture_view = font_ctx.atlas.view
+                }
+            }
+            bindings := []wgpu.BindGroupEntry{
+                {binding = 0, sampler = ui_sampler},
+                {binding = 1, textureView = texture_view},
+                {binding = 2, buffer = ui_screen_resolution_buffer, size = size_of([2]f32)},
+            }
+            bind_group := wgpu.DeviceCreateBindGroup(ren.device, &{
+                layout = ui_bind_group_layout,
+                entryCount = len(bindings),
+                entries = raw_data(bindings),
+            })
+            wgpu.RenderPassEncoderSetBindGroup(render_pass, 0, bind_group)
+            wgpu.RenderPassEncoderDraw(render_pass, 6, u32(cmd.instance_count), 0, u32(cmd.first_instance))
+            wgpu.BindGroupRelease(bind_group)
+        }
+    }
+    clear(&ui_commands)
+    clear(&ui_instances)
 
     wgpu.RenderPassEncoderEnd(render_pass)
     wgpu.RenderPassEncoderRelease(render_pass)
