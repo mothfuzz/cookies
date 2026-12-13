@@ -67,7 +67,7 @@ init :: proc() {
     light = graphics.make_directional_light({0, 0.2, -0.8}, {1, 1, 1, 10}, false)
 
     unifont := #load("../resources/unifont.otf")
-    font = graphics.make_font_from_file(unifont, 32)
+    font = graphics.add_font(unifont)
 }
 
 tick :: proc() {
@@ -82,18 +82,17 @@ tick :: proc() {
 
 draw :: proc(alpha, delta: f64) {
     graphics.draw_camera(cam)
-    //graphics.draw_directional_light(light)
+    graphics.draw_directional_light(light)
     for &cube in cubes {
         graphics.draw_mesh(cubes_draw.mesh, cubes_draw.material, cube.trans)
     }
     fps := fmt.tprintf("fps: %f", 1.0/delta)
     //window.set_title(fps)
-    graphics.ui_draw_text(fps, font, {-Width/2, +Height/2}, {1, 1, 1, 1})
+    graphics.ui_draw_text(fps, font, 16, {-Width/2, +Height/2}, {1, 1, 1, 1})
 }
 
 quit :: proc() {
     resources.unload_all(&cubes_draw)
-    graphics.delete_font(font)
 }
 
 import "core:mem"

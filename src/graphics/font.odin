@@ -2,6 +2,7 @@ package graphics
 import "cookies:transform" //for 3d text
 
 import "core:log"
+import "core:slice"
 import fons "vendor:fontstash"
 
 Font_Key :: struct {
@@ -46,7 +47,8 @@ update_fonts :: proc() {
 }
 
 add_font :: proc(filedata: []byte, name: string = "", fallbacks: []Font = nil) -> (font: Font) {
-    font.id = fons.AddFontMem(&font_ctx, name, filedata, false)
+    filedata := slice.clone(filedata)
+    font.id = fons.AddFontMem(&font_ctx, name, filedata, true)
     for fallback in fallbacks {
         add_fallback_font(font, fallback)
     }
