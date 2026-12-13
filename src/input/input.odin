@@ -22,7 +22,7 @@ Mouse_Button :: enum {
 mouse_buttons_current: [Mouse_Button]b8 = {}
 mouse_buttons_pressed: [Mouse_Button]b8 = {}
 mouse_buttons_released: [Mouse_Button]b8 = {}
-current_mouse_position: [2]i32 = {} //relative to center of window, y-negative.
+current_mouse_position: [2]f32 = {} //in window coordinates
 
 update :: proc() {
     for &key in keys_pressed {
@@ -74,6 +74,6 @@ mouse_released :: proc(button: Mouse_Button) -> bool {
     return bool(mouse_buttons_released[button])
 }
 @(export)
-mouse_position :: proc() -> [2]i32 {
+mouse_position :: proc() -> [2]f32 {
     return current_mouse_position
 }

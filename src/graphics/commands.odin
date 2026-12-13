@@ -241,5 +241,10 @@ draw_spot_light :: proc(sl: Spot_Light, trans: transform.Transform = nil, layers
     push_light(&f.spot_lights, slu, sl.render_shadows)
 }
 
-
-draw_light :: proc{draw_point_light, draw_directional_light, draw_spot_light}
+draw_light :: proc(l: Light, trans: transform.Transform = nil, layers: Layer_Mask = All_Layers) {
+    switch l in l {
+    case Point_Light: draw_point_light(l, trans, layers)
+    case Directional_Light: draw_directional_light(l, trans, layers)
+    case Spot_Light: draw_spot_light(l, trans, layers)
+    }
+}

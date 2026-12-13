@@ -92,6 +92,12 @@ Light_Kind :: enum u8 {
     Spot,
 }
 
+Light :: union #no_nil {
+    Point_Light,
+    Directional_Light,
+    Spot_Light,
+}
+
 make_point_light :: proc(position: [3]f32 = 0, color: [4]f32 = 1, range: f32 = 0, render_shadows: bool = true) -> (pl: Point_Light) {
     pl.position = position
     pl.color = color

@@ -37,14 +37,14 @@ make_scaled_image_nearest :: proc(input: []u32, in_size, out_size: [2]uint) -> (
     return
 }
 
-to_rgba8 :: #force_inline proc(i: u32) -> (o: [4]f32) {
+u32_to_rgba8 :: #force_inline proc(i: u32) -> (o: [4]f32) {
     o.a = f32(i & 0xff000000 >> (3*8))/255.0
     o.b = f32(i & 0x00ff0000 >> (2*8))/255.0
     o.g = f32(i & 0x0000ff00 >> (1*8))/255.0
     o.r = f32(i & 0x000000ff >> (0*8))/255.0
     return
 }
-from_rgba8 :: #force_inline proc(i: [4]f32) -> (o: u32) {
+rgba8_to_u32 :: #force_inline proc(i: [4]f32) -> (o: u32) {
     o |= u32(i.a*255.0) << (3*8)
     o |= u32(i.b*255.0) << (2*8)
     o |= u32(i.g*255.0) << (1*8)
@@ -72,15 +72,15 @@ make_scaled_image_bilinear :: proc(input: []u32, in_size, out_size: [2]uint) -> 
             r := clamp(xi+1, 0, in_size.x-1)
             u := clamp(yi+0, 0, in_size.y-1)
             d := clamp(yi+1, 0, in_size.y-1)
-            ul := to_rgba8(input[u*in_size.x + l])
-            ur := to_rgba8(input[u*in_size.x + r])
-            dl := to_rgba8(input[d*in_size.x + l])
-            dr := to_rgba8(input[d*in_size.x + r])
+            ul := u32_to_rgba8(input[u*in_size.x + l])
+            ur := u32_to_rgba8(input[u*in_size.x + r])
+            dl := u32_to_rgba8(input[d*in_size.x + l])
+            dr := u32_to_rgba8(input[d*in_size.x + r])
             top := ul * (1 - dx) + ur * dx
             bot := dl * (1 - dx) + dr * dx
             mix := top * (1 - dy) + bot * dy
 
-            output[i*out_size.x+j] = from_rgba8(mix)
+            output[i*out_size.x+j] = rgba8_to_u32(mix)
         }
     }
     return

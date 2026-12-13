@@ -107,18 +107,17 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
                     input.mouse_buttons_current[.Left] = false
                 }
                 if e.button.button == sdl3.BUTTON_MIDDLE {
-                    input.mouse_buttons_released[.Left] = true
+                    input.mouse_buttons_released[.Middle] = true
                     input.mouse_buttons_current[.Middle] = false
                 }
                 if e.button.button == sdl3.BUTTON_RIGHT {
-                    input.mouse_buttons_released[.Left] = true
+                    input.mouse_buttons_released[.Right] = true
                     input.mouse_buttons_current[.Right] = false
                 }
             }
             if e.type == .MOUSE_MOTION {
-                w, h := window.get_size()
-                input.current_mouse_position.x = i32(e.motion.x) - i32(w)/2
-                input.current_mouse_position.y = i32(h)/2 - i32(e.motion.y)
+                input.current_mouse_position.x = e.motion.x
+                input.current_mouse_position.y = e.motion.y
             }
         }
         now := sdl3.GetTicks()

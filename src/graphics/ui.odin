@@ -1,6 +1,7 @@
 package graphics
 
 import "vendor:wgpu"
+import "core:math/linalg"
 
 ui_shader: wgpu.ShaderModule
 ui_pipeline: wgpu.RenderPipeline
@@ -96,7 +97,7 @@ ui_draw_quad :: proc(texture: UI_Texture, fill_rect: [4]f32, clip_rect: [4]f32, 
             else do append(&ui_commands, UI_Draw{texture, len(ui_instances), 1})
         }
     }
-    append(&ui_instances, UI_Instance{fill_rect, clip_rect, color, ui_sampling_mode(texture)})
+    append(&ui_instances, UI_Instance{fill_rect, clip_rect, linalg.vector4_srgb_to_linear(color), ui_sampling_mode(texture)})
 }
 
 init_ui :: proc() {
@@ -244,7 +245,12 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
     for cmd in ui_commands {
         switch cmd in cmd {
         case UI_Clip:
-            wgpu.RenderPassEncoderSetScissorRect(render_pass, **cast([4]u32)(cmd))
+            rect := cmd
+            rect[0] = max(rect[0], 0)
+            rect[1] = max(rect[1], 0)
+            rect[2] = min(rect[2], screen_resolution.x)
+            rect[3] = min(rect[3], screen_resolution.y)
+            wgpu.RenderPassEncoderSetScissorRect(render_pass, **cast([4]u32)(rect))
         case UI_Draw:
             texture_view: wgpu.TextureView
             switch texture in cmd.texture {
@@ -277,3 +283,63 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
     wgpu.RenderPassEncoderEnd(render_pass)
     wgpu.RenderPassEncoderRelease(render_pass)
 }
+
+
+//utils...
+import "base:intrinsics"
+
+from_rgba :: proc(c: $T) -> (color: [4]f32) where
+    intrinsics.type_has_field(T, "r") &&
+    intrinsics.type_has_field(T, "g") &&
+    intrinsics.type_has_field(T, "b") &&
+    intrinsics.type_has_field(T, "a") {
+        color.r = f32(c.r)/f32(max(type_of(c.r)))
+        color.g = f32(c.g)/f32(max(type_of(c.g)))
+        color.b = f32(c.b)/f32(max(type_of(c.b)))
+        color.a = f32(c.a)/f32(max(type_of(c.a)))
+        return
+    }
+
+to_rgba :: proc($T: typeid, c: [$N]f32) -> (color: T) where
+    intrinsics.type_has_field(T, "r") &&
+    intrinsics.type_has_field(T, "g") &&
+    intrinsics.type_has_field(T, "b") &&
+    intrinsics.type_has_field(T, "a") {
+        color.r = cast(type_of(color.r))(c.r*f32(max(type_of(color.r))))
+        color.g = cast(type_of(color.g))(c.g*f32(max(type_of(color.g))))
+        color.b = cast(type_of(color.b))(c.b*f32(max(type_of(color.b))))
+        when N == 4 {
+            color.a = cast(type_of(color.a))(c.a*f32(max(type_of(color.a))))
+        } else {
+            color.a = max(type_of(color.a))
+        }
+        return
+    }
+
+rgba :: proc{from_rgba, to_rgba}
+
+from_xywh :: proc(r: $T) -> (rect: [4]f32) where
+    intrinsics.type_has_field(T, "x") &&
+    intrinsics.type_has_field(T, "y") &&
+    intrinsics.type_has_field(T, "w") &&
+    intrinsics.type_has_field(T, "h") {
+        rect[0] = f32(r.x)
+        rect[1] = f32(r.y)
+        rect[2] = f32(r.w)
+        rect[3] = f32(r.h)
+        return
+    }
+
+to_xywh :: proc($T: typeid, r: [4]f32) -> (rect: T) where
+    intrinsics.type_has_field(T, "x") &&
+    intrinsics.type_has_field(T, "y") &&
+    intrinsics.type_has_field(T, "w") &&
+    intrinsics.type_has_field(T, "h") {
+        rect.x = cast(type_of(rect.x))(r[0])
+        rect.y = cast(type_of(rect.y))(r[1])
+        rect.w = cast(type_of(rect.w))(r[2])
+        rect.h = cast(type_of(rect.h))(r[3])
+        return
+    }
+
+xywh :: proc{from_xywh, to_xywh}

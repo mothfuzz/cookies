@@ -8,6 +8,8 @@ import "cookies:transform"
 import "core:math/linalg"
 import "core:fmt"
 
+import mu "vendor:microui"
+
 cam: graphics.Camera
 cam_trans: transform.Transform = transform.ORIGIN
 cam_angle: f32
@@ -25,11 +27,14 @@ stained_glass_mat: graphics.Material
 teapot: graphics.Scene
 teapot_trans: transform.Transform
 
-light: graphics.Directional_Light
+light: graphics.Light
 light_trans: transform.Transform
 
 ref: graphics.Reflection_Probe
 skybox: graphics.Texture
+
+mu_ctx: mu.Context
+mu_atlas: graphics.Mask
 
 Reflect_Mode :: enum {
     Probe,
@@ -104,11 +109,18 @@ init :: proc() {
     transform.init_node(teapot.root, {translation={0, 0.2, 0}, scale=0.01})
 
     light = graphics.make_directional_light({0, -0.6, 0.4}, {0.4, 0.5, 1.0, 4})
+    //light = graphics.make_spot_light({0, 1, -1}, {0, -0.6, 0.4}, 0.4, 0.5, {0.4, 0.5, 1.0, 4})
+    //light = graphics.make_point_light({0, 1, -1}, {0.4, 0.5, 1.0, 4}, render_shadows=true)
     light_trans = transform.make()
 
     //room-sized reflection at roughly the height of the teapot
     ref = graphics.make_reflection_probe({0, 0.5, 0}, 1, capture_offset = {0, -0.3, 0}, layers = graphics.Layer_Mask(~u64(1)))
     ref.camera.background.environment = skybox
+
+    mu.init(&mu_ctx)
+    mu_ctx.text_width = mu.default_atlas_text_width
+    mu_ctx.text_height = mu.default_atlas_text_height
+    mu_atlas = graphics.make_mask(mu.default_atlas_alpha[:], {mu.DEFAULT_ATLAS_WIDTH, mu.DEFAULT_ATLAS_HEIGHT})
 }
 
 tick :: proc() {
@@ -128,7 +140,6 @@ tick :: proc() {
         reflect_mode = .Color
         cam.background.environment = graphics.trans_cubemap
     }
-
 
     //cam_trans := transform.local(&cam_trans)
     if input.key_down(.Key_W) {
@@ -162,6 +173,58 @@ tick :: proc() {
 
     //transform.rotatey(teapot.root, 0.01)
 
+    mouse_x := i32(input.mouse_position().x)
+    mouse_y := i32(input.mouse_position().y)
+    mu.input_mouse_move(&mu_ctx, mouse_x, mouse_y)
+    if input.mouse_pressed(.Left) {
+        mu.input_mouse_down(&mu_ctx, mouse_x, mouse_y, .LEFT)
+    }
+    if input.mouse_released(.Left) {
+        mu.input_mouse_up(&mu_ctx, mouse_x, mouse_y, .LEFT)
+    }
+    if input.mouse_pressed(.Middle) {
+        mu.input_mouse_down(&mu_ctx, mouse_x, mouse_y, .MIDDLE)
+    }
+    if input.mouse_released(.Middle) {
+        mu.input_mouse_up(&mu_ctx, mouse_x, mouse_y, .MIDDLE)
+    }
+    if input.mouse_pressed(.Right) {
+        mu.input_mouse_down(&mu_ctx, mouse_x, mouse_y, .RIGHT)
+    }
+    if input.mouse_released(.Right) {
+        mu.input_mouse_up(&mu_ctx, mouse_x, mouse_y, .RIGHT)
+    }
+    mu.begin(&mu_ctx)
+    if reflect_mode == .Color {
+        if mu.begin_window(&mu_ctx, "background color", {0, 0, 256, 128}, {.NO_CLOSE}) {
+            h := mu.get_layout(&mu_ctx).body.h
+            mu.layout_row(&mu_ctx, {16, -h, -1}, mu.get_layout(&mu_ctx).body.h)
+
+            mu.layout_begin_column(&mu_ctx)
+            mu.layout_row(&mu_ctx, {-1})
+            mu.label(&mu_ctx, "R:")
+            mu.label(&mu_ctx, "G:")
+            mu.label(&mu_ctx, "B:")
+            mu.layout_end_column(&mu_ctx)
+
+            mu.layout_begin_column(&mu_ctx)
+            mu.layout_row(&mu_ctx, {-1})
+            mu.slider(&mu_ctx, &cam.background.color.r, 0, 1)
+            mu.slider(&mu_ctx, &cam.background.color.g, 0, 1)
+            mu.slider(&mu_ctx, &cam.background.color.b, 0, 1)
+            mu.layout_end_column(&mu_ctx)
+
+            mu.layout_begin_column(&mu_ctx)
+            mu.layout_row(&mu_ctx, {-1}, -1)
+            rect := mu.layout_next(&mu_ctx)
+            mu.draw_rect(&mu_ctx, rect, graphics.rgba(mu.Color, cam.background.color))
+            mu.layout_end_column(&mu_ctx)
+
+            mu.end_window(&mu_ctx)
+        }
+    }
+    mu.end(&mu_ctx)
+
 }
 
 draw :: proc(alpha, delta: f64) {
@@ -169,9 +232,27 @@ draw :: proc(alpha, delta: f64) {
     graphics.draw_mesh(quad, quad_mat, material_params=graphics.mat_params(metallic_mul=0, roughness_mul = 0.2))
     graphics.draw_mesh(wall, stained_glass_mat, material_params=graphics.mat_params(metallic_mul=0), double_sided=true)
     graphics.draw_scene(teapot, layers=1)
-    graphics.draw_directional_light(light, light_trans)
+    graphics.draw_light(light, light_trans)
     if reflect_mode == .Probe {
         graphics.draw_reflection_probe(ref)
+    }
+
+    cmd: ^mu.Command
+    for mu.next_command(&mu_ctx, &cmd) {
+        switch var in cmd.variant {
+        case ^mu.Command_Jump:
+        case ^mu.Command_Clip: graphics.ui_clip(graphics.xywh(var.rect))
+        case ^mu.Command_Rect: graphics.ui_draw_rect(graphics.xywh(var.rect), graphics.rgba(var.color))
+        case ^mu.Command_Icon: graphics.ui_draw_icon(mu_atlas, graphics.xywh(var.rect), graphics.xywh(mu.default_atlas[var.id]), graphics.rgba(var.color))
+        case ^mu.Command_Text:
+            x: f32
+            for c in var.str {
+                clip := graphics.xywh(mu.default_atlas[mu.DEFAULT_ATLAS_FONT + int(c)])
+                fill := [4]f32{f32(var.pos.x)+x, f32(var.pos.y), clip[2], clip[3]}
+                graphics.ui_draw_quad(mu_atlas, fill, clip, graphics.rgba(var.color))
+                x += clip[2]
+            }
+        }
     }
 }
 
@@ -185,6 +266,7 @@ quit :: proc() {
     graphics.delete_scene(teapot)
     graphics.delete_reflection_probe(ref)
     graphics.delete_texture(skybox)
+    graphics.delete_mask(mu_atlas)
 }
 
 main :: proc() {

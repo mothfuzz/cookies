@@ -115,9 +115,8 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
     })
     js.add_event_listener("canvas", .Mouse_Move, nil, proc(e: js.Event) {
         pos := e.mouse.offset
-        w, h := window.get_size()
-        input.current_mouse_position.x = i32(pos.x) - i32(w/2)
-        input.current_mouse_position.y = i32(h/2) - i32(pos.y)
+        input.current_mouse_position.x = f32(pos.x)
+        input.current_mouse_position.y = f32(pos.y)
     })
 
     transform.default_tree = new(transform.Tree)
