@@ -36,6 +36,7 @@ skybox: graphics.Texture
 mu_ctx: mu.Context
 mu_atlas: graphics.Mask
 mu_window_name :: "background color"
+txt: graphics.Text_Params
 
 Reflect_Mode :: enum {
     Probe,
@@ -118,10 +119,24 @@ init :: proc() {
     ref = graphics.make_reflection_probe({0, 0.5, 0}, 1, capture_offset = {0, -0.3, 0}, layers = graphics.Layer_Mask(~u64(1)))
     ref.camera.background.environment = skybox
 
+    unifont_upper := graphics.add_font(#load("../resources/unifont_upper.otf"))
+    unifont := graphics.add_font(#load("../resources/unifont.otf"), fallbacks={unifont_upper})
+    txt.font = unifont
+    txt.size = 16
+
     mu.init(&mu_ctx)
-    mu_ctx.text_width = mu.default_atlas_text_width
-    mu_ctx.text_height = mu.default_atlas_text_height
+    //mu_ctx.text_width = mu.default_atlas_text_width
+    //mu_ctx.text_height = mu.default_atlas_text_height
+    mu_ctx.text_width = proc(font: mu.Font, str: string) -> i32 {
+        adv, b := graphics.text_bounds(str, txt)
+        return i32(adv)
+    }
+    mu_ctx.text_height = proc(font: mu.Font) -> i32 {
+        asc, dsc, lh := graphics.text_metrics(txt)
+        return i32(lh)
+    }
     mu_atlas = graphics.make_mask(mu.default_atlas_alpha[:], {mu.DEFAULT_ATLAS_WIDTH, mu.DEFAULT_ATLAS_HEIGHT})
+
 }
 
 tick :: proc() {
@@ -201,7 +216,8 @@ tick :: proc() {
     mu.begin(&mu_ctx)
     if mu.begin_window(&mu_ctx, mu_window_name, {0, 0, 256, 128}, {.CLOSED}) {
         h := mu.get_layout(&mu_ctx).body.h
-        mu.layout_row(&mu_ctx, {16, -h, -1}, mu.get_layout(&mu_ctx).body.h)
+        label_offset := i32(txt.size) + i32(txt.size)/2
+        mu.layout_row(&mu_ctx, {label_offset, -h, -1}, mu.get_layout(&mu_ctx).body.h)
 
         mu.layout_begin_column(&mu_ctx)
         mu.layout_row(&mu_ctx, {-1})
@@ -246,14 +262,14 @@ draw :: proc(alpha, delta: f64) {
         case ^mu.Command_Clip: graphics.ui_clip(graphics.xywh(var.rect))
         case ^mu.Command_Rect: graphics.ui_draw_rect(graphics.xywh(var.rect), graphics.rgba(var.color))
         case ^mu.Command_Icon: graphics.ui_draw_icon(mu_atlas, graphics.xywh(var.rect), graphics.xywh(mu.default_atlas[var.id]), graphics.rgba(var.color))
-        case ^mu.Command_Text:
-            x: f32
+        case ^mu.Command_Text: graphics.ui_draw_text(var.str, txt.font, txt.size, ([2]f32)(var.pos), graphics.rgba(var.color))
+            /*x: f32
             for c in var.str {
                 clip := graphics.xywh(mu.default_atlas[mu.DEFAULT_ATLAS_FONT + int(c)])
                 fill := [4]f32{f32(var.pos.x)+x, f32(var.pos.y), clip[2], clip[3]}
                 graphics.ui_draw_icon(mu_atlas, fill, clip, graphics.rgba(var.color))
                 x += clip[2]
-            }
+            }*/
         }
     }
 }
