@@ -44,8 +44,9 @@ Reflection_Probe_Uniforms :: struct #align(16) {
     capture_offset: [3]f32, edge_blend: f32,
 }
 
+//reflection probes are always linear & make their own mips
 make_probe_capture :: proc() {
-    probe_capture = make_render_target(REFLECTION_CUBEMAP_RES, mipmapping=false)
+    probe_capture = make_render_target(REFLECTION_CUBEMAP_RES, mipmapping=.None)
     cubemaps_sampler = wgpu.DeviceCreateSampler(ren.device, &{
         minFilter = .Linear,
         magFilter = .Linear,

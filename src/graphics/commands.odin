@@ -78,6 +78,7 @@ draw_mesh_internal :: proc(mesh: Mesh, material: Material, trans: matrix[4,4]f32
     inst.probe_b = -1
     if unlit do inst.flags += {.Unlit}
     if billboard do inst.flags += {.Billboard}
+    if material.pixel_aa do inst.flags += {.Pixel_AA}
     if bones == nil {
         inst.skeleton_offset = -1
     } else {

@@ -103,6 +103,7 @@ struct Instance {
 }
 const INSTANCE_UNLIT: u32 = 1;
 const INSTANCE_BILLBOARD: u32 = 2;
+const INSTANCE_PIXEL_AA: u32 = 4;
 @group(2) @binding(0) var<storage, read> instances: array<Instance>;
 
 struct VSOut {
@@ -505,9 +506,19 @@ fn box_project(r: vec3<f32>, position: vec3<f32>, probe: ReflectionProbe) -> vec
     return hit - (probe.position + probe.capture_offset);
 }
 
+fn get_uvs(texture: texture_2d<f32>, texcoord: vec2<f32>, pixel_aa: bool) -> vec2<f32> {
+    if !pixel_aa { return texcoord; }
+    let size = vec2<f32>(textureDimensions(texture));
+    let p = texcoord * size;
+    let edge = floor(p + 0.5); //nearest texel boundary
+    let w = fwidth(p); //~= texels per screen pixel
+    let q = edge + clamp((p - edge) / w, vec2<f32>(-0.5), vec2<f32>(0.5)); //p - edge = distance to boundary, w normalizes
+    return q / size;
+}
+
 override TOPOLOGY: u32 = 0; // 0 = triangles, 1 = lines, 2 = points
 
-fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool) -> vec4<f32> {
 
     let instance = instances[in.instance];
     
@@ -516,7 +527,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
 
     if(light_counts.total_lights > 0) {
 
-        let pbr = textureSampleGrad(pbr, smp, in.texcoord, dx, dy).rgb * instance.pbr_mul + instance.pbr_add;
+        let pbr = textureSampleGrad(pbr, smp, get_uvs(pbr, in.texcoord, pixel_aa), dx, dy).rgb * instance.pbr_mul + instance.pbr_add;
         let ambient_occlusion = pbr.r;
         let roughness = pbr.g;
         let metallic = pbr.b;
@@ -550,7 +561,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
                 let binormal = normalize(cross(in.normal, in.tangent.xyz) * in.tangent.w);
                 let tangent_to_world = mat3x3<f32>(in.tangent.xyz, binormal, in.normal);
                 //let view_to_tangent = transpose(mat3x3<f32>(v.tangent, normalize(cross(v.normal, v.tangent)), v.normal));
-                n = normalize(tangent_to_world * (textureSampleGrad(normal, smp, in.texcoord, dx, dy).rgb * 2.0 - 1.0));
+                n = normalize(tangent_to_world * (textureSampleGrad(normal, smp, get_uvs(normal, in.texcoord, pixel_aa), dx, dy).rgb * 2.0 - 1.0));
             }
             n = select(-n, n, front_facing);
             light_input = LightInput(in.position, in.normal, true, n, t, v, final_color, roughness, metallic);
@@ -650,15 +661,16 @@ fn solid_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> @location
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
+    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if(base_color.a < 0.99) {
         discard;
     }
     var final_color = base_color;
     //final_color = vec4<f32>(1, 0, 0, 1);
     if((instance.flags & INSTANCE_UNLIT) == 0) {
-        final_color = apply_light_environment(in, final_color, front_facing, dx, dy);
-        let emissive_color = textureSampleGrad(emissive, smp, in.texcoord, dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
+        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa);
+        let emissive_color = textureSampleGrad(emissive, smp, get_uvs(emissive, in.texcoord, pixel_aa), dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
         final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a);
     }
     final_color = apply_fog(in.position, final_color);
@@ -677,14 +689,15 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
+    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
     }
     var final_color = base_color;
     if((instance.flags & INSTANCE_UNLIT) == 0) {
-        final_color = apply_light_environment(in, final_color, front_facing, dx, dy);
-        let emissive_color = textureSampleGrad(emissive, smp, in.texcoord, dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
+        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa);
+        let emissive_color = textureSampleGrad(emissive, smp, get_uvs(emissive, in.texcoord, pixel_aa), dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
         final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a);
     }
     final_color = apply_fog(in.position, final_color);
@@ -707,7 +720,8 @@ fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
+    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if base_color.a < 0.99 {
         discard;
     }
@@ -719,7 +733,8 @@ fn trans_shadow(in: VSOut) -> @location(0) vec4<f32> {
     let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let base_color = textureSampleGrad(base_color, smp, in.texcoord, dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
+    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
     }

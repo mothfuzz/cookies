@@ -423,7 +423,8 @@ make_mesh :: proc{/*make_mesh_from_array,*/ make_mesh_from_slice, make_mesh_from
 
 Instance_Flags :: enum u32 {
     Unlit,
-    Billboard
+    Billboard,
+    Pixel_AA,
 }
 
 //exact same as the struct in wgsl

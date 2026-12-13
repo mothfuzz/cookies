@@ -23,13 +23,13 @@ Camera_Background :: struct {
     color: [3]f32, //srgb
     environment: Texture, //skybox or probe
     image: Texture, //2d image
-    filtering: bool, //false for pixels
+    filtering: Filtering,
 }
 
 Camera_Raster_Background :: struct {
     environment: wgpu.TextureView,
     image: wgpu.TextureView,
-    filtering: bool,
+    filtering: Filtering,
 }
 
 Camera_Raster :: struct {

@@ -12,25 +12,27 @@ Render_Target :: struct {
     output: Texture,
     msaa_resolve: Texture, //copies into output
     using main: Main_Textures,
-    sampler: wgpu.Sampler,
+    mips_sampler: wgpu.Sampler,
     mipmapper: []Mip_Draw,
     //
     hash: Render_Target_Hash,
 }
 
-make_render_target :: proc(size: [2]uint, filtering: bool = true, mipmapping: bool = true) -> (target: Render_Target) {
+make_render_target :: proc(size: [2]uint, mipmapping: Mipmapping = .Linear) -> (target: Render_Target) {
 
-    target.output = make_render_texture(size, with_srgb(ren.config.format), false, copy_dst = true, mip_count=mipmapping?mip_count(size):1) //don't juggle formats, use same format as screen
+    mip_count := mip_count(size) if mipmapping != .None else 1
+
+    target.output = make_render_texture(size, with_srgb(ren.config.format), false, copy_dst = true, mip_count=mip_count) //don't juggle formats, use same format as screen
     target.msaa_resolve = make_render_texture(size, with_srgb(ren.config.format), false, copy_src = true)
 
     //hash only on output/resolve
     target.hash = Render_Target_Hash(runtime.default_hasher(&target, 0, size_of(Render_Target)))
 
-    target.sampler = wgpu.DeviceCreateSampler(ren.device, &{
-        minFilter = .Linear if filtering else .Nearest,
-        magFilter = .Linear if filtering else .Nearest,
+    target.mips_sampler = wgpu.DeviceCreateSampler(ren.device, &{
+        minFilter = .Linear if mipmapping == .Linear else .Nearest,
+        magFilter = .Linear if mipmapping == .Linear else .Nearest,
         mipmapFilter = .Linear,
-        maxAnisotropy = 16 if filtering else 1,
+        maxAnisotropy = 16 if mipmapping == .Linear else 1,
         addressModeU = .ClampToEdge,
         addressModeV = .ClampToEdge,
         lodMinClamp = 0,
@@ -39,7 +41,7 @@ make_render_target :: proc(size: [2]uint, filtering: bool = true, mipmapping: bo
 
     target.main = make_main_textures(size)
 
-    if mipmapping do target.mipmapper = make_mipmapper(target.output.image, target.sampler)
+    if mipmapping != .None do target.mipmapper = make_mipmapper(target.output.image, target.mips_sampler)
     return
 }
 
@@ -47,7 +49,7 @@ delete_render_target :: proc(target: Render_Target) {
     delete_texture(target.output)
     delete_texture(target.msaa_resolve)
     delete_main_textures(target.main)
-    wgpu.SamplerRelease(target.sampler)
+    wgpu.SamplerRelease(target.mips_sampler)
     if target.mipmapper != nil {
         delete_mipmapper(target.mipmapper)
     }

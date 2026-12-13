@@ -85,7 +85,7 @@ init :: proc() {
         0xff000000, 0xffffffff, 0xff000000, 0xffffffff,
     }
     quad_tex = graphics.make_texture(img, {4, 4})
-    quad_mat = graphics.make_material(quad_tex, filtering=false)
+    quad_mat = graphics.make_material(quad_tex, filtering=.Pixel)
 
     wall = graphics.make_mesh([]graphics.Vertex{
         //front side
@@ -102,7 +102,7 @@ init :: proc() {
         //6, 5, 4, 7, 6, 4})
 
     stained_glass_tex = graphics.make_texture_from_image(#load("../resources/darksanctuary.png"))
-    stained_glass_mat = graphics.make_material(base_color=stained_glass_tex)
+    stained_glass_mat = graphics.make_material(base_color=stained_glass_tex, filtering=.Pixel)
 
     teapot = graphics.make_scene_from_file("teapot.gltf", #load("../resources/teapot.gltf"))
     fmt.println(teapot.models[0].primitives)

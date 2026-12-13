@@ -196,9 +196,22 @@ load_image :: proc(gltf_path: cstring, opts: cgltf.options, image: ^cgltf.image,
     return
 }
 
+cgltf_filtering :: proc(f: cgltf.filter_type) -> Filtering {
+    switch f {
+    case .undefined: return .Linear
+    case .nearest: return .Nearest
+    case .linear: return .Linear
+    case .nearest_mipmap_nearest: return .Nearest
+    case .linear_mipmap_nearest: return .Linear
+    case .nearest_mipmap_linear: return .Nearest
+    case .linear_mipmap_linear: return .Linear
+    }
+    return .Linear
+}
+
 @(private)
 load_material :: proc(gltf_path: cstring, opts: cgltf.options, material: cgltf.material) -> Combined_Material {
-    filtering := true
+    filtering := Filtering.Linear
     tiling := [2]bool{false, false}
     base_color_tex: Texture = white_tex
     base_color_tint: [4]f32 = 1
@@ -208,7 +221,7 @@ load_material :: proc(gltf_path: cstring, opts: cgltf.options, material: cgltf.m
         base_color_tex = load_image(gltf_path, opts, material.pbr_metallic_roughness.base_color_texture.texture.image_)
 
         sampler := material.pbr_metallic_roughness.base_color_texture.texture.sampler
-        filtering = sampler.mag_filter == .linear
+        filtering = cgltf_filtering(sampler.mag_filter)
         tiling[0] = sampler.wrap_s != .clamp_to_edge
         tiling[1] = sampler.wrap_t != .clamp_to_edge
     }

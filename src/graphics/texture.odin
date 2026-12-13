@@ -21,6 +21,20 @@ Texture :: struct {
     width, height: f32,
 }
 
+//descending in 'quality'
+Mipmapping :: enum {
+    Linear,
+    Nearest,
+    None,
+}
+
+Filtering :: enum {
+    Linear,
+    Nearest,
+    Pixel,
+}
+
+
 make_scaled_image_nearest :: proc(input: []u32, in_size, out_size: [2]uint) -> (output: []u32) {
     output = make([]u32, out_size.x * out_size.y)
     scale: [2]f32
@@ -86,7 +100,7 @@ make_scaled_image_bilinear :: proc(input: []u32, in_size, out_size: [2]uint) -> 
     return
 }
 
-make_mips :: proc(input: []u32, size: [2]uint, include_original: bool = false) -> (mips: [dynamic][]u32) {
+make_mips :: proc(input: []u32, size: [2]uint, include_original: bool = false, filtering: bool = true) -> (mips: [dynamic][]u32) {
     mip_size := size
     if include_original {
         append(&mips, input)
@@ -97,7 +111,11 @@ make_mips :: proc(input: []u32, size: [2]uint, include_original: bool = false) -
             break;
         }
         log.debug("generating:", mip_size)
-        append(&mips, make_scaled_image_bilinear(mips[len(mips)-1], mip_size*2, mip_size))
+        if filtering {
+            append(&mips, make_scaled_image_bilinear(mips[len(mips)-1], mip_size*2, mip_size))
+        } else {
+            append(&mips, make_scaled_image_nearest(mips[len(mips)-1], mip_size*2, mip_size))
+        }
         log.debug("generated:", mip_size)
     }
     return

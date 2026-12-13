@@ -21,10 +21,21 @@ Material :: struct {
     normal_tex: Texture,
     pbr_tex: Texture,
     emissive_tex: Texture,
+    pixel_aa: bool,
     //
     hash: Material_Hash,
 }
 
+// TODO: un-channel-pack this.
+// base_color: [3]f32, alpha: f32, metallic: f32, roughness: f32, ambient_occlusion: f32, etc.
+// maybe generic type? Tint(T) :: struct { mul, add: T } or Remap(T), whichever reads better
+// then compose material params... juicy! compose(params_a, params_b) -> params_c (affine closed under composition, make it variadic left-to-right)
+// then on top of that you could have composable 'artist effects' as pure constructors
+// flash(color, t) -> params
+// fade(t) -> params
+// wet(amount) -> params
+// glow(color, strength) -> params
+// 
 Material_Params :: struct {
     clip_rect: [4]f32,
     base_color_mul: [4]f32,
@@ -86,17 +97,18 @@ rebuild_material :: proc(mat: ^Material) {
     mat.hash = Material_Hash(hash.fnv32a(slice.bytes_from_ptr(mat, size_of(Material))))
 }
 
-make_material :: proc(base_color: Texture=white_tex, normal: Texture=normal_tex, pbr: Texture=pbr_tex, emissive: Texture=black_tex, filtering: bool = true, tiling: [2]bool = false) -> (mat: Material) {
+make_material :: proc(base_color: Texture=white_tex, normal: Texture=normal_tex, pbr: Texture=pbr_tex, emissive: Texture=black_tex, filtering: Filtering = .Linear, tiling: [2]bool = false) -> (mat: Material) {
     mat.sampler = wgpu.DeviceCreateSampler(ren.device, &{
-        minFilter = .Linear if filtering else .Nearest,
-        magFilter = .Linear if filtering else .Nearest,
-        mipmapFilter = .Linear if filtering else .Nearest,
-        maxAnisotropy = 16 if filtering else 1,
+        minFilter = .Nearest if filtering == .Nearest else .Linear,
+        magFilter = .Nearest if filtering == .Nearest else .Linear,
+        mipmapFilter = .Nearest if filtering == .Nearest else .Linear,
+        maxAnisotropy = 1 if filtering == .Nearest else 16,
         addressModeU = .Repeat if tiling.x else .ClampToEdge,
         addressModeV = .Repeat if tiling.y else .ClampToEdge,
         lodMinClamp = 0,
         lodMaxClamp = 32,
     })
+    mat.pixel_aa = filtering == .Pixel
     mat.base_color_tex = base_color
     mat.normal_tex = normal
     mat.pbr_tex = pbr

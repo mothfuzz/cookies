@@ -60,27 +60,30 @@ camera_layout_entries := []wgpu.BindGroupLayoutEntry{
 }
 camera_layout: wgpu.BindGroupLayout
 //camera bind groups cached because per-view textures need unique bind groups anyway
-environment_sampler: [2]wgpu.Sampler
+environment_sampler: [Filtering]wgpu.Sampler
 
 camera_buffer := Growable_Buffer{usage={.Uniform, .Storage, .CopyDst}}
 
 import "core:log"
 write_camera_buffer :: proc() {
-    if environment_sampler[int(true)] == nil {
-        environment_sampler[int(true)] = wgpu.DeviceCreateSampler(ren.device, &{
+    if environment_sampler[.Linear] == nil {
+        environment_sampler[.Linear] = wgpu.DeviceCreateSampler(ren.device, &{
             minFilter = .Linear,
             magFilter = .Linear,
             mipmapFilter = .Nearest,
             maxAnisotropy = 1,
         })
     }
-    if environment_sampler[int(false)] == nil {
-        environment_sampler[int(false)] = wgpu.DeviceCreateSampler(ren.device, &{
+    if environment_sampler[.Nearest] == nil {
+        environment_sampler[.Nearest] = wgpu.DeviceCreateSampler(ren.device, &{
             minFilter = .Nearest,
             magFilter = .Nearest,
             mipmapFilter = .Nearest,
             maxAnisotropy = 1,
         })
+    }
+    if environment_sampler[.Pixel] == nil {
+        environment_sampler[.Pixel] = environment_sampler[.Nearest]
     }
 
     rebind := write_buffer(&camera_buffer, f.cameras[:])
@@ -98,7 +101,7 @@ write_camera_buffer :: proc() {
         if rebind || entry.bind_group == nil {
             bindings := []wgpu.BindGroupEntry{
                 {binding = 0, buffer = camera_buffer.buffer, size = size_of(Camera_Uniforms)},
-                {binding = 1, sampler = environment_sampler[int(background.filtering)]},
+                {binding = 1, sampler = environment_sampler[background.filtering]},
                 {binding = 2, textureView = background.environment},
                 {binding = 3, textureView = background.image},
             }
@@ -119,8 +122,8 @@ bind_camera_data :: proc(render_pass: wgpu.RenderPassEncoder, camera_index: int)
 delete_camera_bindings :: proc() {
     wgpu.BindGroupLayoutRelease(camera_layout)
     delete_buffer(camera_buffer)
-    wgpu.SamplerRelease(environment_sampler[int(true)])
-    wgpu.SamplerRelease(environment_sampler[int(false)])
+    wgpu.SamplerRelease(environment_sampler[.Linear])
+    wgpu.SamplerRelease(environment_sampler[.Nearest])
 }
 
 material_layout_entries := []wgpu.BindGroupLayoutEntry{
