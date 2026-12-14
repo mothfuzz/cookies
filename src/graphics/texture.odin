@@ -143,7 +143,7 @@ make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false, mipmappi
     if mipmapping == .None {
         append(&mips, input)
     } else {
-        mips = make_mips(input, size, mipmapping == .Linear)
+        mips = make_mips(input, size, true, mipmapping == .Linear)
     }
     //create texture & write all mips, including original
     tex.image = wgpu.DeviceCreateTexture(ren.device, &{
@@ -208,7 +208,7 @@ make_texture_array :: proc(input: [][]u32, size: [2]uint, cubemap: bool = false,
         if mipmapping == .None {
             append(&mips, layer)
         } else {
-            mips = make_mips(layer, size, mipmapping == .Linear)
+            mips = make_mips(layer, size, true, mipmapping == .Linear)
         }
         mip_size := size
         for mip, m in mips {
