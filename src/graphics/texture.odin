@@ -281,9 +281,9 @@ decode_image :: proc(img: []byte) -> (img_u32: []u32, x, y: uint) {
     return
 }
 
-make_texture_from_image :: proc(img: []byte, linear: bool = false) -> (tex: Texture) {
+make_texture_from_image :: proc(img: []byte, linear: bool = false, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     img_u32, x, y := decode_image(img)
-    tex = make_texture(img_u32, {x, y}, linear)
+    tex = make_texture(img_u32, {x, y}, linear, mipmapping)
     delete(img_u32)
     return
 }
