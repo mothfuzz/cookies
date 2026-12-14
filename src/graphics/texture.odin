@@ -121,9 +121,7 @@ make_mips :: proc(input: []u32, size: [2]uint, include_original: bool = false, f
     return
 }
 
-// TODO: instead of generate_mips, use Mipmapping enum
-
-make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false) -> (tex: Texture) {
+make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     tex.alpha.lo = 1
     tex.alpha.hi = 0
     for pixel in input {
@@ -140,9 +138,14 @@ make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false) -> (tex:
             tex.alpha.zero = true
         }
     }
-    //create texture & write all mips, including original
-    mips := make_mips(input, size, true)
+    mips: [dynamic][]u32
     defer delete(mips)
+    if mipmapping == .None {
+        append(&mips, input)
+    } else {
+        mips = make_mips(input, size, mipmapping == .Linear)
+    }
+    //create texture & write all mips, including original
     tex.image = wgpu.DeviceCreateTexture(ren.device, &{
         usage = {.TextureBinding, .CopyDst},
         dimension = ._2D,
@@ -158,7 +161,7 @@ make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false) -> (tex:
     mip_size := size
     for mip, i in mips {
         if mip_size.x == 0 || mip_size.y == 0 {
-            break;
+            break
         }
         wgpu.QueueWriteTexture(ren.queue, &{texture = tex.image, mipLevel = u32(i)},
                                raw_data(mip),
@@ -184,9 +187,9 @@ make_texture :: proc(input: []u32, size: [2]uint, linear: bool = false) -> (tex:
     return
 }
 
-make_texture_array :: proc(input: [][]u32, size: [2]uint, cubemap: bool = false, generate_mips: bool = false) -> (tex: Texture) {
+make_texture_array :: proc(input: [][]u32, size: [2]uint, cubemap: bool = false, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     assert(cubemap == false || len(input) % 6 == 0, "cubemap arrays must have length a multiple of 6")
-    mip_count := mip_count(size) if generate_mips else 1
+    mip_count := 1 if mipmapping == .None else mip_count(size)
     tex.image = wgpu.DeviceCreateTexture(ren.device, &{
         usage = {.TextureBinding, .CopyDst},
         dimension = ._2D,
@@ -202,11 +205,10 @@ make_texture_array :: proc(input: [][]u32, size: [2]uint, cubemap: bool = false,
     for layer, i in input {
         mips: [dynamic][]u32
         defer delete(mips)
-        if generate_mips {
-            mips = make_mips(layer, size, true)
-            assert(len(mips) == mip_count, "Mip sizes must agree.")
-        } else {
+        if mipmapping == .None {
             append(&mips, layer)
+        } else {
+            mips = make_mips(layer, size, mipmapping == .Linear)
         }
         mip_size := size
         for mip, m in mips {
@@ -286,7 +288,7 @@ make_texture_from_image :: proc(img: []byte, linear: bool = false) -> (tex: Text
     return
 }
 
-make_texture_array_from_images :: proc(imgs: [][]byte, cubemap: bool = false, generate_mips: bool = false) -> (tex: Texture) {
+make_texture_array_from_images :: proc(imgs: [][]byte, cubemap: bool = false, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     images := make([][]u32, len(imgs))
     defer {
         for image in images {
@@ -307,7 +309,7 @@ make_texture_array_from_images :: proc(imgs: [][]byte, cubemap: bool = false, ge
         }
         images[i] = img_u32
     }
-    tex = make_texture_array(images, res, cubemap, generate_mips)
+    tex = make_texture_array(images, res, cubemap, mipmapping)
     return
 }
 
@@ -324,17 +326,17 @@ cubemap_directions :: proc() -> (directions: [6][2][3]f32) {
     }
 }
 
-make_cubemap :: proc(px, nx, py, ny, pz, nz: []u32, size: [2]uint, generate_mips: bool = true) -> (tex: Texture) {
+make_cubemap :: proc(px, nx, py, ny, pz, nz: []u32, size: [2]uint, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     imgs := [6][]u32{px, nx, py, ny, pz, nz}
-    return make_texture_array(imgs[:], size, true, generate_mips)
+    return make_texture_array(imgs[:], size, true, mipmapping)
 }
 
-make_cubemap_from_images :: proc(px, nx, py, ny, pz, nz: []byte, generate_mips: bool = true) -> (tex: Texture) {
+make_cubemap_from_images :: proc(px, nx, py, ny, pz, nz: []byte, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
     imgs := [6][]byte{px, nx, py, ny, pz, nz}
-    return make_texture_array_from_images(imgs[:], true, generate_mips)
+    return make_texture_array_from_images(imgs[:], true, mipmapping)
 }
 
-make_pbr_texture_from_images :: proc(ambient: []byte = nil, roughness: []byte = nil, metallic: []byte = nil) -> (tex: Texture) {
+make_pbr_texture_from_images :: proc(ambient: []byte = nil, roughness: []byte = nil, metallic: []byte = nil, mipmapping: Mipmapping = .Linear) -> (tex: Texture) {
 
     ax, ay: uint
     ambient_u32: []u32
@@ -372,13 +374,32 @@ make_pbr_texture_from_images :: proc(ambient: []byte = nil, roughness: []byte = 
     x := max(ax, rx, mx)
     y := max(ay, ry, my)
 
-    ambient_final := make_scaled_image_bilinear(ambient_u32, {uint(ax), uint(ay)}, {uint(x), uint(y)})
-    defer delete(ambient_final)
-    roughness_final := make_scaled_image_bilinear(roughness_u32, {uint(rx), uint(ry)}, {uint(x), uint(y)})
-    defer delete(roughness_final)
-    metallic_final := make_scaled_image_bilinear(metallic_u32, {uint(mx), uint(my)}, {uint(x), uint(y)})
-    defer delete(metallic_final)
+    //infer scaling mode from mipmap generation
 
+    ambient_final: []u32
+    defer delete(ambient_final)
+    if mipmapping == .Linear {
+        ambient_final = make_scaled_image_bilinear(ambient_u32, {uint(ax), uint(ay)}, {uint(x), uint(y)})
+    } else {
+        ambient_final = make_scaled_image_nearest(ambient_u32, {uint(ax), uint(ay)}, {uint(x), uint(y)})
+    }
+
+    roughness_final: []u32
+    defer delete(roughness_final)
+    if mipmapping == .Linear {
+        roughness_final = make_scaled_image_bilinear(roughness_u32, {uint(rx), uint(ry)}, {uint(x), uint(y)})
+    } else {
+        roughness_final = make_scaled_image_nearest(roughness_u32, {uint(rx), uint(ry)}, {uint(x), uint(y)})
+    }
+
+    metallic_final: []u32
+    defer delete(metallic_final)
+    if mipmapping == .Linear {
+        metallic_final = make_scaled_image_bilinear(metallic_u32, {uint(mx), uint(my)}, {uint(x), uint(y)})
+    } else {
+        metallic_final = make_scaled_image_nearest(metallic_u32, {uint(mx), uint(my)}, {uint(x), uint(y)})
+    }
+                                                 
     final_texture := make([]u32, x*y)
     defer delete(final_texture)
 
@@ -394,11 +415,12 @@ make_pbr_texture_from_images :: proc(ambient: []byte = nil, roughness: []byte = 
         final_texture[i] |= (ambient_final[i] & 0xff) << (0*8)
     }
 
-    tex = make_texture(final_texture, {uint(x), uint(y)}, true)
+    tex = make_texture(final_texture, {uint(x), uint(y)}, true, mipmapping)
 
     return
 }
 
+@(private)
 make_render_texture :: proc(size: [2]uint, format: wgpu.TextureFormat, multisampled: bool = false, copy_dst: bool = false, copy_src: bool = false, mip_count: int = 1) -> (tex: Texture) {
     log.debug("creating render target:", size.x, "x", size.y)
     usage := bit_set[wgpu.TextureUsage; u64]{.RenderAttachment, .TextureBinding}
@@ -470,6 +492,7 @@ delete_mask :: proc(mask: Mask) {
     wgpu.TextureViewRelease(mask.view)
 }
 
+//pixels: full texture, not subrect
 //rect: x0, y0, x1, y1 (exclusive)
 update_mask :: proc(mask: Mask, pixels: []byte, rect: [4]uint) {
     x := u32(rect[0])
