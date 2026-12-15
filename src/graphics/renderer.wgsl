@@ -523,7 +523,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
     let instance = instances[in.instance];
     
     var final_color = in_color;
-    var light = final_color.rgb;
+    var light = final_color.rgb * final_color.a;
 
     if(light_counts.total_lights > 0) {
 
@@ -651,8 +651,8 @@ fn apply_fog(in_position: vec4<f32>, in_color: vec4<f32>) -> vec4<f32> {
     //let dist = abs(in_position.w); //depth fog
     let dist = distance(in_position.xyz, camera.world[3].xyz); //radial fog
     let fog_factor = clamp((fog_max - dist) / (fog_max - fog_min), 0, 1);
-    var fog_color = vec4<f32>(camera.color.rgb, final_color.a);
-    final_color = mix(fog_color, final_color, fog_factor);
+    var fog_color = vec4<f32>(camera.color.rgb, 1);
+    final_color = mix(fog_color*final_color.a, final_color, fog_factor);
     return final_color;
 }
 
@@ -698,14 +698,18 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
     if((instance.flags & INSTANCE_UNLIT) == 0) {
         final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa);
         let emissive_color = textureSampleGrad(emissive, smp, get_uvs(emissive, in.texcoord, pixel_aa), dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
-        final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a);
+        final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a); //emissive isn't scaled by alpha, it's glowing on top
+    } else {
+        final_color.r *= final_color.a;
+        final_color.g *= final_color.a;
+        final_color.b *= final_color.a;
     }
     final_color = apply_fog(in.position, final_color);
     //final_color.a = base_color.a;
     final_color = vec4<f32>(final_color.rgb * camera.color.a, final_color.a);
 
     let most_color = max(max(final_color.r, final_color.g), final_color.b);
-    let weight = max(min(1.0, most_color * final_color.a), final_color.a) *
+    let weight = max(min(1.0, most_color), final_color.a) *
         clamp(0.03 / (1e-5 + pow(in.position.w / 200, 4.0)), 1e-2, 3e3);
 
     out.accum = vec4<f32>(final_color.rgb, final_color.a) * weight;
