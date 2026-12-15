@@ -119,6 +119,15 @@ pairs :: proc(s: ^Spatial($Entity, $Accel)) -> [][2]Entity {
     return results[:]
 }
 
+extents_overlapping :: proc(a, b: [2][3]f32) -> bool {
+    return a[1].x >= b[0].x &&
+            a[1].y >= b[0].y &&
+            a[1].z >= b[0].z &&
+            a[0].x <= b[1].x &&
+            a[0].y <= b[1].y &&
+            a[0].z <= b[1].z
+}
+
 entity_overlapping :: proc(s: ^Spatial($Entity, $Accel), a: Entity, b: Entity) -> bool {
     a_id, a_ok := s.entities[a]
     if !a_ok do return false
@@ -126,7 +135,7 @@ entity_overlapping :: proc(s: ^Spatial($Entity, $Accel), a: Entity, b: Entity) -
     if !b_ok do return false
     a := s.entries[a_id]
     b := s.entries[b_id]
-    if !aabb_aabb(a.extents, b.extents) do return false
+    if !extents_overlapping(a.extents, b.extents) do return false
     return shape_overlapping(a.shape, a.trans, b.shape, b.trans)
 }
 
@@ -136,7 +145,7 @@ all_overlapping :: proc(s: ^Spatial($Entity, $Accel), e: Entity) -> []Entity {
         a := s.entries[id]
         for candidate in accel_neighbors(&s.accel, id) {
             b := s.entries[candidate]
-            if !aabb_aabb(a.extents, b.extents) do continue
+            if !extents_overlapping(a.extents, b.extents) do continue
             if shape_overlapping(a.shape, a.trans, b.shape, b.trans) {
                 append(&results, b.entity)
             }

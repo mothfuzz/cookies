@@ -131,8 +131,10 @@ support_diff :: proc(a: Shape, atrans: matrix[4,4]f32, b: Shape, btrans: matrix[
 
 boolean_gjk :: proc(a: Shape, atrans: matrix[4,4]f32, b: Shape, btrans: matrix[4,4]f32) -> bool {
     //start with a search direction that points between the two shapes
-    ca := (atrans * [4]f32{**shape_center(a), 1}).xyz
-    cb := (btrans * [4]f32{**shape_center(b), 1}).xyz
+    //ca := (atrans * [4]f32{**shape_center(a), 1}).xyz
+    //cb := (btrans * [4]f32{**shape_center(b), 1}).xyz
+    ca := atrans[3].xyz
+    cb := btrans[3].xyz
     dir := cb - ca
     //avoid degenerate case for concentric shapes
     if linalg.length2(dir) < 1e-12 {

@@ -30,22 +30,6 @@ shape_kind :: proc(s: Shape) -> Shape_Kind {
     return nil
 }
 
-shape_center :: proc(s: Shape) -> [3]f32 {
-    switch s in s {
-    case Box:
-        return s.center
-    case Sphere:
-        return s.center
-    case Capsule:
-        return (s.a + s.b) / 2
-    case Cylinder:
-        return (s.a + s.b) / 2
-    case Convex_Hull:
-        return s.center
-    }
-    return 0
-}
-
 shape_support :: proc(s: Shape, dir: [3]f32) -> [3]f32 {
     //dispatch logic here
     switch s in s {
@@ -82,69 +66,47 @@ shape_extents :: proc(s: Shape, t: matrix[4,4]f32) -> (e: [2][3]f32) {
     return
 }
 
-EPS :: 1e-5
-uniform_scale :: proc(t: matrix[4,4]f32) -> bool {
-    basis := cast(matrix[3,3]f32)(t)
-    scale := [3]f32{linalg.length2(basis[0]), linalg.length2(basis[1]), linalg.length2(basis[2])}
-    maxi := max(scale.x, scale.y, scale.z)
-    mini := min(scale.x, scale.y, scale.z)
-    return maxi - mini <= EPS * maxi
-}
-
-orthogonal :: proc(t: matrix[4,4]f32) -> bool {
-    basis := cast(matrix[3,3]f32)(t)
-    scale := [3]f32{linalg.length2(basis[0]), linalg.length2(basis[1]), linalg.length2(basis[2])}
-    if min(scale.x, scale.y, scale.z) == 0 do return false
-    a := linalg.dot(basis[0], basis[1])
-    b := linalg.dot(basis[0], basis[2])
-    c := linalg.dot(basis[1], basis[2])
-    EPS2 :: EPS * EPS
-    return a*a <= EPS2*scale.x*scale.y &&
-        b*b <= EPS2*scale.x*scale.z &&
-        c*c <= EPS2*scale.y*scale.z
-}
-
-similarity :: proc(t: matrix[4,4]f32) -> bool {
-    return orthogonal(t) && uniform_scale(t)
-}
-
-axis_aligned :: proc(t: matrix[4,4]f32) -> bool {
-    basis := cast(matrix[3,3]f32)(t)
+//reframes A to local via rigid inverse, preserves scaling
+inverse_box :: proc(a: Box, atrans: matrix[4,4]f32) -> (ha: [3]f32, inv_a: matrix[4,4]f32) {
+    scale := [3]f32{linalg.length(atrans[0].xyz), linalg.length(atrans[1].xyz), linalg.length(atrans[2].xyz)}
+    ha = a.half_extents * scale
+    inv_a = 1
     for i in 0..<3 {
-        col := basis[i]
-        threshold := EPS * EPS * linalg.length2(col)
-        if int(col.x*col.x > threshold) +
-            int(col.y*col.y > threshold) +
-            int(col.z*col.z > threshold) != 1 {
-                return false
-            }
-    }
-    return true
-}
-
-rigid_inverse :: proc(t: matrix[4,4]f32) -> (inv: matrix[4,4]f32, scale: [3]f32) {
-    scale = {linalg.length(t[0].xyz), linalg.length(t[1].xyz), linalg.length(t[2].xyz)}
-    inv = 1
-    for i in 0..<3 {
-        axis := t[i].xyz / scale[i]
-        inv[i, 0] = axis.x
-        inv[i, 1] = axis.y
-        inv[i, 2] = axis.z
-        inv[i, 3] = -linalg.dot(axis, t[3].xyz)
+        axis := atrans[i].xyz / scale[i]
+        inv_a[i, 0] = axis.x
+        inv_a[i, 1] = axis.y
+        inv_a[i, 2] = axis.z
+        inv_a[i, 3] = -linalg.dot(axis, atrans[3].xyz)
     }
     return
 }
 
-box_rotated :: proc(b: Box, t: matrix[4,4]f32) -> (box: Box, rot: matrix[3,3]f32) {
-    scale := [3]f32{linalg.length(t[0].xyz), linalg.length(t[1].xyz), linalg.length(t[2].xyz)}
+//produces the rotated B
+rotated_box :: proc(b: Box, btrans: matrix[4,4]f32) -> (hb: [3]f32, pos: [3]f32, rot: matrix[3,3]f32) {
+    pos = btrans[3].xyz
+    scale := [3]f32{linalg.length(btrans[0].xyz), linalg.length(btrans[1].xyz), linalg.length(btrans[2].xyz)}
     for i in 0..<3 {
-        axis := t[i].xyz / scale[i]
+        axis := btrans[i].xyz / scale[i]
         rot[0, i] = axis.x
         rot[1, i] = axis.y
         rot[2, i] = axis.z
     }
-    box.center = (t * [4]f32{**b.center, 1}).xyz
-    box.half_extents = b.half_extents * scale
+    hb = b.half_extents * scale
+    return
+}
+
+//assumes similarity
+sphere :: proc(s: Sphere, t: matrix[4,4]f32) -> (c: [3]f32, r: f32) {
+    c = t[3].xyz
+    r = linalg.length(t[0].xyz)*s.radius
+    return
+}
+
+//assumes similarity
+capsule :: proc(c: Capsule, t: matrix[4,4]f32) -> (a, b: [3]f32, r: f32) {
+    a = (t * [4]f32{0, +c.half_height, 0, 1}).xyz
+    b = (t * [4]f32{0, -c.half_height, 0, 1}).xyz
+    r = linalg.length(t[0].xyz)*c.radius
     return
 }
 
@@ -156,51 +118,50 @@ shape_overlapping :: proc(a: Shape, atrans: matrix[4,4]f32, b: Shape, btrans: ma
         atrans, btrans = btrans, atrans
     }
 
-    //reframe to A when A is Box+orthonormal for OBB tests
-    if shape_kind(a) == .Box && orthogonal(atrans) {
-        inv, scale := rigid_inverse(atrans)
-        a = Box{a.(Box).center * scale, a.(Box).half_extents * scale}
-        atrans = 1
-        btrans = inv * btrans
-    }
-    
     //fast paths
     switch ([2]Shape_Kind{shape_kind(a), shape_kind(b)}) {
     case {.Box, .Box}:
-        if atrans == 1 && orthogonal(btrans) {
-            bb, rot := box_rotated(b.(Box), btrans)
+        if orthogonal(atrans) && orthogonal(btrans) {
+            ha, a_inv := inverse_box(a.(Box), atrans)
+            btrans = a_inv*btrans
+            hb, pos, rot := rotated_box(b.(Box), btrans)
             if axis_aligned(btrans) {
                 abs_rot := rot
                 abs_rot[0] = linalg.abs(abs_rot[0])
                 abs_rot[1] = linalg.abs(abs_rot[1])
                 abs_rot[2] = linalg.abs(abs_rot[2])
-                bext := abs_rot * bb.half_extents
-                return aabb_aabb(box_aabb(a.(Box)), {bb.center - bext, bb.center + bext})
+                hb = abs_rot * hb
+                return aabb_overlapping(0, ha, pos, hb)
             } else {
-                return box_box(a.(Box), bb, rot)
+                return obb_overlapping(ha, hb, pos, rot)
             }
         }
     case {.Box, .Sphere}:
-        if atrans == 1 && similarity(btrans) {
-            return sphere_box(transform_sphere(b.(Sphere), btrans), a.(Box))
+        if orthogonal(atrans) && similarity(btrans) {
+            ha, a_inv := inverse_box(a.(Box), atrans)
+            ca, r := sphere(b.(Sphere), a_inv*btrans)
+            cb := closest_point_on_aabb(ca, 0, ha)
+            return within_distance(ca, cb, r)
         }
     case {.Sphere, .Sphere}:
         if similarity(atrans) && similarity(btrans) {
-            return sphere_sphere(
-                transform_sphere(a.(Sphere), atrans),
-                transform_sphere(b.(Sphere), btrans))
+            ca, ra := sphere(a.(Sphere), atrans)
+            cb, rb := sphere(b.(Sphere), btrans)
+            return within_distance(ca, cb, ra+rb)
         }
     case {.Sphere, .Capsule}:
         if similarity(atrans) && similarity(btrans) {
-            return capsule_sphere(
-                transform_capsule(b.(Capsule), btrans),
-                transform_sphere(a.(Sphere), atrans))
+            ca, ra := sphere(a.(Sphere), atrans)
+            pab, pbb, rb := capsule(b.(Capsule), btrans) //(end)points
+            cb := closest_point_on_segment(ca, pab, pbb)
+            return within_distance(ca, cb, ra+rb)
         }
     case {.Capsule, .Capsule}:
         if similarity(atrans) && similarity(btrans) {
-            return capsule_capsule(
-                transform_capsule(a.(Capsule), atrans),
-                transform_capsule(b.(Capsule), btrans)) //TODO fix capsule-capsule
+            paa, pba, ra := capsule(a.(Capsule), atrans)
+            pab, pbb, rb := capsule(b.(Capsule), btrans)
+            ca, cb := closest_points_segments(paa, pba, pab, pbb)
+            return within_distance(ca, cb, ra+rb)
         }
     }
     //everything else gets GJK

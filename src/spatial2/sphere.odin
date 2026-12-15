@@ -3,33 +3,11 @@ package spatial2
 import "core:math/linalg"
 
 Sphere :: struct {
-    center: [3]f32,
     radius: f32,
 }
 
 sphere_support :: proc(s: Sphere, dir: [3]f32) -> [3]f32 {
     l := linalg.length2(dir)
-    if l < 1e-12 do return s.center //avoid NaN
-    return s.center + dir * (s.radius / linalg.sqrt(l))
-}
-
-sphere_sphere :: proc(a, b: Sphere) -> bool {
-    v := b.center - a.center
-    r := a.radius + b.radius
-    return linalg.length2(v) <= r * r
-}
-
-sphere_box :: proc(a: Sphere, b: Box) -> bool {
-    mini := b.center - b.half_extents
-    maxi := b.center + b.half_extents
-    closest := linalg.clamp(a.center, mini, maxi)
-    distance := linalg.length2(closest - a.center)
-    return distance <= a.radius * a.radius
-}
-
-transform_sphere :: proc(s: Sphere, t: matrix[4,4]f32) -> (st: Sphere) {
-    st.center = (t*[4]f32{**s.center, 1}).xyz
-    max_scale := linalg.sqrt(max(linalg.length2(t[0].xyz), linalg.length2(t[1].xyz), linalg.length2(t[2].xyz)))
-    st.radius = s.radius * max_scale
-    return
+    if l < 1e-12 do return 0 //avoid NaN
+    return dir * (s.radius / linalg.sqrt(l))
 }
