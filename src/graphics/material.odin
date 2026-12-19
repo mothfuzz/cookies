@@ -26,42 +26,6 @@ Material :: struct {
     hash: Material_Hash,
 }
 
-// TODO: un-channel-pack this.
-// base_color: [3]f32, alpha: f32, metallic: f32, roughness: f32, ambient_occlusion: f32, etc.
-// maybe generic type? Tint(T) :: struct { mul, add: T } or Remap(T), whichever reads better
-// then compose material params... juicy! compose(params_a, params_b) -> params_c (affine closed under composition, make it variadic left-to-right)
-// then on top of that you could have composable 'artist effects' as pure constructors
-// flash(color, t) -> params
-// fade(t) -> params
-// wet(amount) -> params
-// glow(color, strength) -> params
-
-//hmmm... but is an unpacked struct literal sufficient? mul=0 is still a surprising default, and the constructor is wordy.
-//maybe delta-scale/offset? maybe lerp? color matrix? Maybe different encodings per texture? What would artists actually *want*?
-//whatever encoding I choose, 0 needs to be identity for the literal
-
-//(target: T, amount: f32), (target: T, amount: T) -> final_color = mix(base_color, target, amount)
-//(delta_scale: T, offset: f32), (delta_scale: T, offset: T) -> mul = 1 + delta_scale
-//matrix[3,3]f32, matrix[3,4]f32, etc if I want channel interplay (hue shift, saturation, grayscale, etc)
-//probably don't want alpha to affect base color rgb, so not a 4x5 matrix
-//or maybe...? alpha-from-luma *is* a thing, but it would break batching unless I evaluate from alpha class lo/hi
-
-//matrix form *is* useful but conflicts with '0 is identity'. What to do...
-
-//and even after all this, does it still compile down to mul/add in the shader, or does the encoding need to change there as well?
-//obviously a matrix is a different sort of thing, but the other targets...
-//final = base * scale + offset
-//final = mix(base, target, amount)
-//the math is not necessarily equivalent.
-
-/*
-clip_rect might also need some rethinking - 
-Texture_Mapping :: union {
-    Texture_Clip {x, y, w, h}
-    Texture_Transform {offset, scale}
-}
-then compile down to whatever the shader expects.
-*/
 rebuild_material :: proc(mat: ^Material) {
     if mat.bind_group != nil {
         delete_material_bind_group(mat.bind_group)
