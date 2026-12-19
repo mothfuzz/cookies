@@ -24,8 +24,12 @@ wall: graphics.Mesh
 stained_glass_tex: graphics.Texture
 stained_glass_mat: graphics.Material
 
-teapot: graphics.Scene
+teapot: graphics.Mesh
+teapot_normal: graphics.Texture
+teapot_mat: graphics.Material
 teapot_trans: transform.Transform
+
+sphere: graphics.Mesh
 
 light: graphics.Light
 light_trans: transform.Transform
@@ -104,11 +108,12 @@ init :: proc() {
     stained_glass_tex = graphics.make_texture_from_image(#load("../resources/darksanctuary.png"))
     stained_glass_mat = graphics.make_material(base_color=stained_glass_tex, filtering=.Pixel)
 
-    teapot = graphics.make_scene_from_file("teapot.gltf", #load("../resources/teapot.gltf"))
-    fmt.println(teapot.models[0].primitives)
-    teapot.models[0].primitives[0].params.pbr_mul = {1, 0.2, 1}
-    teapot.models[0].primitives[0].params.pbr_add = {0, 0, 0}
-    transform.init_node(teapot.root, {translation={0, 0.2, 0}, scale=0.01})
+    teapot = graphics.make_mesh_from_file(#load("../resources/utah_teapot.obj"))
+    teapot_normal = graphics.make_texture_from_image(#load("../resources/brickwall_normal.jpg"), true)
+    teapot_mat = graphics.make_material(normal=teapot_normal)
+    teapot_trans = transform.make({scale=0.1})
+
+    sphere = graphics.make_mesh(graphics.sphere(0.2 * 1/0.01, 16, 32))
 
     light = graphics.make_directional_light({0, -0.6, 0.4}, {0.4, 0.5, 1.0, 4})
     //light = graphics.make_spot_light({0, 1, -1}, {0, -0.6, 0.4}, 0.4, 0.5, {0.4, 0.5, 1.0, 4})
@@ -190,8 +195,6 @@ tick :: proc() {
     trans := transform.local(&light_trans)
     trans.rotation = transform.rotation_from_angles({0, 0, sin})
 
-    //transform.rotatey(teapot.root, 0.01)
-
     mouse_x := i32(input.mouse_position().x)
     mouse_y := i32(input.mouse_position().y)
     mu.input_mouse_move(&mu_ctx, mouse_x, mouse_y)
@@ -247,9 +250,10 @@ tick :: proc() {
 
 draw :: proc(alpha, delta: f64) {
     graphics.draw_camera(cam, cam_trans)
-    graphics.draw_mesh(quad, quad_mat, material_params=graphics.mat_params(metallic_mul=0, roughness_mul = 0.2))
-    graphics.draw_mesh(wall, stained_glass_mat, material_params=graphics.mat_params(metallic_mul=0), double_sided=true)
-    graphics.draw_scene(teapot, layers=1)
+    graphics.draw_mesh(quad, quad_mat)
+    graphics.draw_mesh(wall, stained_glass_mat, flags={.Double_Sided})
+    graphics.draw_mesh(teapot, teapot_mat, teapot_trans, {metallic={gain=-1, bias=1}, roughness={gain=-1}, normal_gain=-0.9}, layers=1)
+    //graphics.draw_mesh(sphere, quad_mat, teapot_trans, material_params=graphics.mat_params(base_color_mul={1, 0, 0}, alpha_mul=0.75, metallic_add=1, roughness_mul=0.7))
     graphics.draw_light(light, light_trans)
     if reflect_mode == .Probe {
         graphics.draw_reflection_probe(ref)
@@ -281,7 +285,10 @@ quit :: proc() {
     graphics.delete_material(stained_glass_mat)
     graphics.delete_texture(stained_glass_tex)
     graphics.delete_mesh(wall)
-    graphics.delete_scene(teapot)
+    graphics.delete_mesh(teapot)
+    graphics.delete_texture(teapot_normal)
+    graphics.delete_material(teapot_mat)
+    graphics.delete_mesh(sphere)
     graphics.delete_reflection_probe(ref)
     graphics.delete_texture(skybox)
     graphics.delete_mask(mu_atlas)
