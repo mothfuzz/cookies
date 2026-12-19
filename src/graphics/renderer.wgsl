@@ -112,7 +112,7 @@ struct MaterialAdjust {
     pbr_add: vec3<f32>,      alpha_add: f32,
     emissive_mul: vec3<f32>, height_mul: f32,
     emissive_add: vec3<f32>, height_add: f32,
-    normal: f32,
+    normal_mul: f32,
 }
 
 @group(2) @binding(2) var<storage, read> material_adjusts: array<MaterialAdjust>;
@@ -543,8 +543,8 @@ fn sample_base_color(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa
 
 fn sample_normal(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, material_adjust: MaterialAdjust) -> vec3<f32> {
     var normal = textureSampleGrad(normal, smp, get_uvs(normal, texcoord, pixel_aa), dx, dy).rgb * 2.0 - 1.0;
-    normal.x *= material_adjust.normal;
-    normal.y *= material_adjust.normal;
+    normal.x *= material_adjust.normal_mul;
+    normal.y *= material_adjust.normal_mul;
     return normalize(normal);
 }
 

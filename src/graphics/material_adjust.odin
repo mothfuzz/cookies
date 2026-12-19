@@ -17,7 +17,7 @@ Adjust_Vector :: struct {
 Material_Adjust :: struct {
     base_color: Adjust_Color,
     alpha: Adjust_Scalar,
-    normal: f32, //normal strength, scale only, 0 = normal -1 = flat
+    normal_gain: f32, //0 = normal -1 = flat
     height: Adjust_Scalar,
     ambient: Adjust_Scalar,
     roughness: Adjust_Scalar,
@@ -31,7 +31,7 @@ Material_Adjust_Uniforms :: struct #align(16) {
     pbr_add: [3]f32,      alpha_add: f32,
     emissive_mul: [3]f32, height_mul: f32,
     emissive_add: [3]f32, height_add: f32,
-    normal: f32,
+    normal_mul: f32,
     //padding
 }
 
@@ -45,7 +45,7 @@ apply_material_adjustment :: proc(adjust: Material_Adjust) -> (uniforms: Materia
     uniforms.pbr_mul.g, uniforms.pbr_add.g = apply_adjustment(adjust.roughness)
     uniforms.pbr_mul.b, uniforms.pbr_add.b = apply_adjustment(adjust.metallic)
     uniforms.emissive_mul, uniforms.emissive_add = apply_adjustment(adjust.emissive)
-    uniforms.normal = adjust.normal + 1
+    uniforms.normal_mul = adjust.normal_gain + 1
     uniforms.height_mul, uniforms.height_add = apply_adjustment(adjust.height)
     return
 }
@@ -167,7 +167,7 @@ compose_material_adjust :: proc(adjustments: ..Material_Adjust) -> (c: Material_
         c.roughness = compose_adjust(c.roughness, a.roughness)
         c.metallic = compose_adjust(c.metallic, a.metallic)
         c.emissive = compose_adjust(c.emissive, a.emissive)
-        c.normal = c.normal + a.normal + c.normal * a.normal
+        c.normal_gain = c.normal_gain + a.normal_gain + c.normal_gain * a.normal_gain
         c.height = compose_adjust(c.height, a.height)
     }
     return
