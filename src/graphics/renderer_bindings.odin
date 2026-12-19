@@ -14,8 +14,9 @@ storage buffers -
 vertex - 
 1. instances
 2. skeletons
+3. material_adjusts
 fragment - 
-1. also instances (soon just material params)
+1. material_adjusts
 2. point lights
 3. directional lights
 4. spot lights
@@ -189,7 +190,7 @@ instances_layout_entries := []wgpu.BindGroupLayoutEntry{
     //instance data
     {
         binding = 0,
-        visibility = {.Vertex, .Fragment},
+        visibility = {.Vertex},
         buffer = {type=.ReadOnlyStorage},
     },
     //just bones
@@ -198,6 +199,12 @@ instances_layout_entries := []wgpu.BindGroupLayoutEntry{
         visibility = {.Vertex},
         buffer = {type=.ReadOnlyStorage},
     },
+    //material adjusts
+    {
+        binding = 2,
+        visibility = {.Vertex, .Fragment},
+        buffer = {type=.ReadOnlyStorage},
+    }
     //ids is a vertex array
 }
 instances_layout: wgpu.BindGroupLayout
@@ -205,11 +212,13 @@ instances_bind_group: wgpu.BindGroup
 
 instance_buffer := Growable_Buffer{usage={.Storage, .CopyDst}}
 skeletons_buffer := Growable_Buffer{usage={.Storage, .CopyDst}}
+material_adjusts_buffer := Growable_Buffer{usage={.Storage, .CopyDst}}
 
 write_instance_buffers :: proc() {
     rebind := instances_bind_group == nil
     rebind |= write_buffer(&instance_buffer, f.instances[:])
     rebind |= write_buffer(&skeletons_buffer, f.skeletons[:])
+    rebind |= write_buffer(&material_adjusts_buffer, f.material_adjusts[:])
     if rebind {
         if instances_bind_group != nil {
             wgpu.BindGroupRelease(instances_bind_group)
@@ -217,6 +226,7 @@ write_instance_buffers :: proc() {
         bindings := []wgpu.BindGroupEntry{
             {binding = 0, buffer = instance_buffer.buffer, size = u64(instance_buffer.capacity)},
             {binding = 1, buffer = skeletons_buffer.buffer, size = u64(skeletons_buffer.capacity)},
+            {binding = 2, buffer = material_adjusts_buffer.buffer, size = u64(material_adjusts_buffer.capacity)},
         }
         instances_bind_group = wgpu.DeviceCreateBindGroup(ren.device, &{
             label = "instances",

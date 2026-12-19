@@ -250,7 +250,8 @@ Frame :: struct {
     //action!
     instances: [dynamic]Instance_Uniforms, //buffer
     skeletons: [dynamic]matrix[4,4]f32, //buffer
-    instance_bins: [dynamic]Instance_Bin_Uniforms, //buffer (later)
+    material_adjusts: [dynamic]Material_Adjust_Uniforms, //buffer
+    instance_bins: [dynamic]Instance_Bin_Uniforms, //buffer
     batches: [dynamic]Batch,
     batch_order: [dynamic]u32,
     batch_ids: map[Batch_Key]u32,
@@ -288,6 +289,7 @@ clear_frame :: proc() {
     }
     clear(&f.instances)
     clear(&f.skeletons)
+    clear(&f.material_adjusts)
     clear(&f.instance_bins)
     clear(&f.batches)
     clear(&f.batch_order)
@@ -323,6 +325,7 @@ delete_frame :: proc() {
     delete(f.pass_ids)
     delete(f.instances)
     delete(f.skeletons)
+    delete(f.material_adjusts)
     delete(f.instance_bins)
     delete(f.batches)
     delete(f.batch_order)

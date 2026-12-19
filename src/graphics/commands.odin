@@ -48,34 +48,36 @@ draw_reflection_probe :: proc(probe: Reflection_Probe, trans: transform.Transfor
     }
 }
 
+Mesh_Draw_Flags :: enum {
+    Pixel_Scale,
+    Billboard,
+    Double_Sided,
+    Unlit,
+}
 
 @(private)
 draw_mesh_internal :: proc(mesh: Mesh, material: Material, trans: matrix[4,4]f32,
-                           material_params: Material_Params,
-                           pixel_scale, billboard, double_sided, unlit: bool,
+                           adjust: Material_Adjust, uv: UV_Mapping,
+                           flags: bit_set[Mesh_Draw_Flags],
                            bones: []matrix[4,4]f32, layers: Layer_Mask) {
 
     //mesh/material-local computations
+    pixel_scale := .Pixel_Scale in flags
+    billboard := .Billboard in flags
+    double_sided := .Double_Sided in flags
+    unlit := .Unlit in flags
     tex_size := [2]f32{material.base_color_tex.width, material.base_color_tex.height}
-    uv := normalize_clip_rect(material_params.clip_rect, tex_size)
-    model := pixel_scale ? scale_to_pixels(trans, uv, tex_size, billboard) : trans
+    uv := normalize_uv_mapping(uv, tex_size)
+    model := scale_to_pixels(trans, uv, tex_size, billboard) if pixel_scale else trans
     bounds := mesh_bounds(model, mesh.bounding_box, billboard)
     alpha_set := alpha_product(mesh.alpha, material.base_color_tex.alpha)
-    alpha, visible := alpha_class(alpha_set, material_params.base_color_mul.a, material_params.base_color_add.a)
+    alpha, visible := alpha_class(alpha_set, apply_adjustment(adjust.alpha))
     if !visible do return
 
     //prepare instance
     inst := Instance_Uniforms{}
     inst.model = model
-    inst.clip_rect = uv
-    inst.base_color_mul = material_params.base_color_mul
-    inst.base_color_add = material_params.base_color_add
-    inst.pbr_mul = material_params.pbr_mul
-    inst.pbr_add = material_params.pbr_add
-    inst.emissive_mul = material_params.emissive_mul
-    inst.emissive_add = material_params.emissive_add
-    inst.probe_a = -1
-    inst.probe_b = -1
+    inst.uv_transform = uv
     if unlit do inst.flags += {.Unlit}
     if billboard do inst.flags += {.Billboard}
     if material.pixel_aa do inst.flags += {.Pixel_AA}
@@ -84,6 +86,7 @@ draw_mesh_internal :: proc(mesh: Mesh, material: Material, trans: matrix[4,4]f32
     } else {
         inst.skeleton_offset = i32(len(f.skeletons))
     }
+    inst.material_adjust = u32(len(f.material_adjusts))
 
 
     //construct the batch key
@@ -105,6 +108,7 @@ draw_mesh_internal :: proc(mesh: Mesh, material: Material, trans: matrix[4,4]f32
             } else {
                 key.primitive = .Triangles_CW
             }
+            inst.flags += {.Mirrored}
         }
     case .Lines: key.primitive = .Lines
     case .Points: key.primitive = .Points
@@ -147,24 +151,27 @@ draw_mesh_internal :: proc(mesh: Mesh, material: Material, trans: matrix[4,4]f32
     //append
     append(&f.instances, inst)
     append(&f.skeletons, ..bones)
+    append(&f.material_adjusts, apply_material_adjustment(adjust))
     append(&f.instance_bins, bin)
 }
 
 @(export)
 draw_mesh :: proc(mesh: Mesh, material: Material, trans: transform.Transform = nil,
-                  material_params: Material_Params = Default_Material_Params,
-                  pixel_scale: bool = false, billboard: bool = false, double_sided: bool = false, unlit: bool = false,
+                  adjust: Material_Adjust = {},
+                  uv: UV_Mapping = nil, flags: bit_set[Mesh_Draw_Flags] = nil,
                   bones: []matrix[4,4]f32 = nil, layers: Layer_Mask = All_Layers) {
     trans := transform.world(trans)
-    draw_mesh_internal(mesh, material, trans, material_params, pixel_scale, billboard, double_sided, unlit, bones, layers)
+    draw_mesh_internal(mesh, material, trans, adjust, uv, flags, bones, layers)
 }
 
 //sprites are just special kinds of meshes
 @(export)
 draw_sprite :: proc(material: Material, trans: transform.Transform = nil,
-                    material_params: Material_Params = Default_Material_Params,
-                    unlit: bool = false, layers: Layer_Mask = All_Layers) {
-    draw_mesh(quad_mesh, material, trans, material_params, true, true, false, unlit, nil, layers)
+                    adjust: Material_Adjust = {},
+                    uv: UV_Mapping = nil, flags: bit_set[Mesh_Draw_Flags] = nil,
+                    layers: Layer_Mask = All_Layers) {
+    flags := flags + {.Billboard, .Pixel_Scale}
+    draw_mesh(quad_mesh, material, trans, adjust, uv, flags, nil, layers)
 }
 
 @(export)
@@ -188,10 +195,7 @@ draw_line :: proc(a, b: [3]f32, color: [4]f32 = 1, trans: transform.Transform = 
     local[3].xyz = a
     local[3].w = 1
 
-    mat_params := Default_Material_Params
-    mat_params.base_color_mul = color
-
-    draw_mesh(line_mesh, white_material, transform.world(trans) * local, mat_params, unlit=true, layers=layers)
+    draw_mesh(line_mesh, white_material, transform.world(trans) * local, tint(color), flags={.Unlit}, layers=layers)
 }
 
 @(export)
@@ -199,10 +203,7 @@ draw_point :: proc(p: [3]f32, color: [4]f32 = 1, trans: transform.Transform = ni
     local: matrix[4,4]f32 = 1
     local[3].xyz = p
 
-    mat_params := Default_Material_Params
-    mat_params.base_color_mul = color
-
-    draw_mesh(point_mesh, white_material, transform.world(trans) * local, mat_params, unlit=true, layers=layers)
+    draw_mesh(point_mesh, white_material, transform.world(trans) * local, tint(color), flags={.Unlit}, layers=layers)
 }
 
 @(export)

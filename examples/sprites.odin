@@ -23,7 +23,7 @@ init :: proc(s: ^Sprites_Example) {
     s.frasier_tex = graphics.make_texture_from_image(#load("../resources/frasier.png"))
     s.frasier_mat = graphics.make_material(base_color=s.frasier_tex)
     s.camera = graphics.make_camera()
-    graphics.set_background_color(&s.camera, {0.5, 0.2, 0.8})
+    s.camera.background.color = {0.5, 0.2, 0.8}
 
     s.frasier_trans = transform.make()
     s.camera_trans = transform.make()
@@ -81,7 +81,8 @@ draw :: proc(s: ^Sprites_Example, alpha, delta: f64) {
     @(static) counter: f32 = 0.0
     counter += 0.5 * f32(delta)
     graphics.draw_camera(s.camera, s.camera_trans)
-    graphics.draw_sprite(s.frasier_mat, s.frasier_trans, graphics.mat_params(base_color_add=counter, alpha_mul=1-counter)) //draw a single frasier in the center of the screen
+    graphics.draw_sprite(s.frasier_mat, s.frasier_trans, graphics.compose(graphics.flash({1, 0, 0}, counter*2), graphics.fade(counter/2))) //draw a single frasier in the center of the screen
+    graphics.draw_sprite(s.frasier_mat, s.frasier_trans, graphics.compose(graphics.fade(1-counter/2), graphics.hue(counter/2))) //draw a single frasier in the center of the screen
 }
 
 quit :: proc(s: ^Sprites_Example) {

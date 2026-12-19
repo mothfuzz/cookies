@@ -35,53 +35,33 @@ Material :: struct {
 // fade(t) -> params
 // wet(amount) -> params
 // glow(color, strength) -> params
-// 
-Material_Params :: struct {
-    clip_rect: [4]f32,
-    base_color_mul: [4]f32,
-    base_color_add: [4]f32,
-    pbr_mul: [3]f32,
-    pbr_add: [3]f32,
-    emissive_mul: [3]f32,
-    emissive_add: [3]f32,
+
+//hmmm... but is an unpacked struct literal sufficient? mul=0 is still a surprising default, and the constructor is wordy.
+//maybe delta-scale/offset? maybe lerp? color matrix? Maybe different encodings per texture? What would artists actually *want*?
+//whatever encoding I choose, 0 needs to be identity for the literal
+
+//(target: T, amount: f32), (target: T, amount: T) -> final_color = mix(base_color, target, amount)
+//(delta_scale: T, offset: f32), (delta_scale: T, offset: T) -> mul = 1 + delta_scale
+//matrix[3,3]f32, matrix[3,4]f32, etc if I want channel interplay (hue shift, saturation, grayscale, etc)
+//probably don't want alpha to affect base color rgb, so not a 4x5 matrix
+//or maybe...? alpha-from-luma *is* a thing, but it would break batching unless I evaluate from alpha class lo/hi
+
+//matrix form *is* useful but conflicts with '0 is identity'. What to do...
+
+//and even after all this, does it still compile down to mul/add in the shader, or does the encoding need to change there as well?
+//obviously a matrix is a different sort of thing, but the other targets...
+//final = base * scale + offset
+//final = mix(base, target, amount)
+//the math is not necessarily equivalent.
+
+/*
+clip_rect might also need some rethinking - 
+Texture_Mapping :: union {
+    Texture_Clip {x, y, w, h}
+    Texture_Transform {offset, scale}
 }
-
-Default_Material_Params :: Material_Params {0, 1, 0, 1, 0, 1, 0}
-
-//you can do so much with a material...
-mat_params :: proc(clip_rect: [4]f32 = 0, base_color_mul: [3]f32 = 1, base_color_add: [3]f32 = 0,
-                   alpha_mul: f32 = 1, alpha_add: f32 = 0,
-                   ambient_mul: f32 = 1, ambient_add: f32 = 0,
-                   roughness_mul: f32 = 1, roughness_add: f32 = 0,
-                   metallic_mul: f32 = 1, metallic_add: f32 = 0,
-                   emissive_mul: [3]f32 = 1, emissive_add: [3]f32 = 0,
-                  ) -> (params: Material_Params) {
-                      params.clip_rect = clip_rect
-                      params.base_color_mul.rgb = base_color_mul
-                      params.base_color_add.rgb = base_color_add
-                      params.base_color_mul.a = alpha_mul
-                      params.base_color_add.a = alpha_add
-                      params.pbr_mul.r = ambient_mul
-                      params.pbr_add.r = ambient_add
-                      params.pbr_mul.g = roughness_mul
-                      params.pbr_add.g = roughness_add
-                      params.pbr_mul.b = metallic_mul
-                      params.pbr_add.b = metallic_add
-                      params.emissive_mul = emissive_mul
-                      params.emissive_add = emissive_add
-                      return
-                  }
-
-@(private)
-//convert clip_rect to real uvs
-normalize_clip_rect :: proc(rect: [4]f32, tex_size: [2]f32) -> (uv: [4]f32) {
-    uv.xy = rect.xy / tex_size
-    uv.zw = rect.zw / tex_size
-    if rect[2] == 0 do uv[2] = 1
-    if rect[3] == 0 do uv[3] = 1
-    return
-}
-
+then compile down to whatever the shader expects.
+*/
 rebuild_material :: proc(mat: ^Material) {
     if mat.bind_group != nil {
         delete_material_bind_group(mat.bind_group)

@@ -93,18 +93,29 @@ struct Vertex {
 
 struct Instance {
     model: mat4x4<f32>,
-    clip_rect: vec4<f32>,
-    base_color_mul: vec4<f32>,
-    base_color_add: vec4<f32>,
-    pbr_mul: vec3<f32>,      skeleton_offset: i32,
-    pbr_add: vec3<f32>,      probe_a: i32,
-    emissive_mul: vec3<f32>, probe_b: i32,
-    emissive_add: vec3<f32>, flags: u32,
+    uv_transform: vec4<f32>,
+    skeleton_offset: i32,
+    material_adjust: u32,
+    flags: u32,
 }
-const INSTANCE_UNLIT: u32 = 1;
-const INSTANCE_BILLBOARD: u32 = 2;
-const INSTANCE_PIXEL_AA: u32 = 4;
+const INSTANCE_UNLIT: u32     = 1 << 0;
+const INSTANCE_BILLBOARD: u32 = 1 << 1;
+const INSTANCE_PIXEL_AA: u32  = 1 << 2;
+const INSTANCE_MIRRORED: u32  = 1 << 3;
 @group(2) @binding(0) var<storage, read> instances: array<Instance>;
+
+@group(2) @binding(1) var<storage, read> skeletons: array<mat4x4<f32>>;
+
+struct MaterialAdjust {
+    base_color: mat3x4<f32>,
+    pbr_mul: vec3<f32>,      alpha_mul: f32,
+    pbr_add: vec3<f32>,      alpha_add: f32,
+    emissive_mul: vec3<f32>, height_mul: f32,
+    emissive_add: vec3<f32>, height_add: f32,
+    normal: f32,
+}
+
+@group(2) @binding(2) var<storage, read> material_adjusts: array<MaterialAdjust>;
 
 struct VSOut {
     @builtin(position) out_position: vec4<f32>,
@@ -113,7 +124,8 @@ struct VSOut {
     @location(2) @interpolate(perspective, centroid) tangent: vec4<f32>,
     @location(3) @interpolate(perspective, center) texcoord: vec2<f32>,
     @location(4) @interpolate(perspective, centroid) color: vec4<f32>,
-    @location(5) @interpolate(flat) instance: u32,
+    @location(5) @interpolate(flat) material_adjust: u32,
+    @location(6) @interpolate(flat) flags: u32,
 }
 
 fn ident() -> mat4x4<f32> {
@@ -125,7 +137,6 @@ fn ident() -> mat4x4<f32> {
     );
 }
 
-@group(2) @binding(1) var<storage, read> skeletons: array<mat4x4<f32>>;
 fn calculate_bones(skeleton_offset: u32, bones: vec4<u32>, weights: vec4<f32>) -> mat4x4<f32> {
     let bone1 = skeletons[skeleton_offset + bones.x] * weights.x;
     let bone2 = skeletons[skeleton_offset + bones.y] * weights.y;
@@ -138,11 +149,12 @@ fn calculate_bones(skeleton_offset: u32, bones: vec4<u32>, weights: vec4<f32>) -
 fn vs_main(vertex: Vertex, @builtin(vertex_index) vertex_index: u32, @builtin(instance_index) instance_index: u32) -> VSOut {
     var v: VSOut;
 
-    v.instance = vertex.instance;
-    let instance = instances[v.instance];
+    let instance = instances[vertex.instance];
+    v.flags = instance.flags;
+    v.material_adjust = instance.material_adjust;
 
     var model: mat4x4<f32>;
-    if((instance.flags & INSTANCE_BILLBOARD) == INSTANCE_BILLBOARD) {
+    if((v.flags & INSTANCE_BILLBOARD) != 0) {
         let cam_rot = mat3x3<f32>(
             camera.world[0].xyz,
             camera.world[1].xyz,
@@ -162,11 +174,20 @@ fn vs_main(vertex: Vertex, @builtin(vertex_index) vertex_index: u32, @builtin(in
     } else {
         model = instance.model;
     }
-    var bones = ident();
+
+    var position = vec4<f32>(vertex.position, 1.0);
+    var normal = vertex.normal;
+    var tangent = vertex.tangent.xyz;
+    
     if(instance.skeleton_offset != -1) {
-        bones = calculate_bones(u32(instance.skeleton_offset), vertex.bones, vertex.weights);
+        let bones = calculate_bones(u32(instance.skeleton_offset), vertex.bones, vertex.weights);
+        position = bones * position;
+        let bones3 = mat3x3<f32>(bones[0].xyz, bones[1].xyz, bones[2].xyz);
+        normal = bones3 * normal;
+        tangent = bones3 * tangent;
     }
-    v.position = model * bones * vec4<f32>(vertex.position, 1.0);
+
+    v.position = model * position;
     v.out_position = camera.viewproj * v.position;
     let camera_z = vec4<f32>(
         camera.view[0].z,
@@ -176,21 +197,18 @@ fn vs_main(vertex: Vertex, @builtin(vertex_index) vertex_index: u32, @builtin(in
     );
     v.position.w = dot(camera_z, v.position);
     
-    let bones3 = mat3x3<f32>(bones[0].xyz, bones[1].xyz, bones[2].xyz);
-    let normal = bones3 * vertex.normal;
     if(dot(normal, normal) > 0.0) {
-        v.normal = normalize((model * vec4<f32>(normalize(normal), 0.0)).xyz);
+        v.normal = normalize((model * vec4<f32>(normal, 0.0)).xyz);
     }
-    let tangent = bones3 * vertex.tangent.xyz;
     if(dot(tangent, tangent) > 0.0) {
-        let model3 = mat3x3<f32>(model[0].xyz, model[1].xyz, model[2].xyz) * bones3;
-        let v_tangent = normalize((model * vec4<f32>(normalize(tangent), 0.0)).xyz);
-        v.tangent = vec4<f32>(v_tangent, vertex.tangent.w * sign(determinant(model3)));
+        let tangent_xyz = normalize((model * vec4<f32>(tangent, 0.0)).xyz);
+        let tangent_w = vertex.tangent.w * select(1.0, -1.0, (v.flags & INSTANCE_MIRRORED) != 0);
+        v.tangent = vec4<f32>(tangent_xyz, tangent_w);
     }
 
-    let tex_offset = instance.clip_rect.xy;
-    let tex_factor = instance.clip_rect.zw;
-    v.texcoord = vertex.texcoord*tex_factor+tex_offset;
+    let uv_scale = instance.uv_transform.xy;
+    let uv_offset = instance.uv_transform.zw;
+    v.texcoord = vertex.texcoord*uv_scale+uv_offset;
 
     v.color = vertex.color;
 
@@ -516,18 +534,45 @@ fn get_uvs(texture: texture_2d<f32>, texcoord: vec2<f32>, pixel_aa: bool) -> vec
     return q / size;
 }
 
+fn sample_base_color(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, vertex_color: vec4<f32>, material_adjust: MaterialAdjust) -> vec4<f32> {
+    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, texcoord, pixel_aa), dx, dy) * vertex_color;
+    let adjusted_rgb = vec4<f32>(base_color.rgb, 1.0) * material_adjust.base_color;
+    let adjusted_a = clamp(base_color.a * material_adjust.alpha_mul + material_adjust.alpha_add, 0, 1);
+    return vec4<f32>(adjusted_rgb, adjusted_a);
+}
+
+fn sample_normal(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, material_adjust: MaterialAdjust) -> vec3<f32> {
+    var normal = textureSampleGrad(normal, smp, get_uvs(normal, texcoord, pixel_aa), dx, dy).rgb * 2.0 - 1.0;
+    normal.x *= material_adjust.normal;
+    normal.y *= material_adjust.normal;
+    return normalize(normal);
+}
+
+fn sample_pbr(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, material_adjust: MaterialAdjust) -> vec3<f32> {
+    var pbr = textureSampleGrad(pbr, smp, get_uvs(pbr, texcoord, pixel_aa), dx, dy).rgb;
+    pbr = pbr * material_adjust.pbr_mul + material_adjust.pbr_add;
+    pbr.r = clamp(pbr.r, 0, 1); //ambient
+    pbr.g = clamp(pbr.g, 0.01, 1); //roughness (gets a small floor so it don't blow up)
+    pbr.b = clamp(pbr.b, 0, 1); //metallic
+    return pbr;
+}
+
+fn sample_emissive(texcoord: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, material_adjust: MaterialAdjust) -> vec3<f32> {
+    var emissive = textureSampleGrad(emissive, smp, get_uvs(emissive, texcoord, pixel_aa), dx, dy).rgb;
+    emissive = emissive * material_adjust.emissive_mul + material_adjust.emissive_add;
+    return emissive;
+}
+
 override TOPOLOGY: u32 = 0; // 0 = triangles, 1 = lines, 2 = points
 
-fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool) -> vec4<f32> {
+fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, dx: vec2<f32>, dy: vec2<f32>, pixel_aa: bool, material_adjust: MaterialAdjust) -> vec4<f32> {
 
-    let instance = instances[in.instance];
-    
     var final_color = in_color;
     var light = final_color.rgb * final_color.a;
 
     if(light_counts.total_lights > 0) {
 
-        let pbr = textureSampleGrad(pbr, smp, get_uvs(pbr, in.texcoord, pixel_aa), dx, dy).rgb * instance.pbr_mul + instance.pbr_add;
+        let pbr = sample_pbr(in.texcoord, dx, dy, pixel_aa, material_adjust);
         let ambient_occlusion = pbr.r;
         let roughness = pbr.g;
         let metallic = pbr.b;
@@ -558,10 +603,10 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
             if(dot(in.tangent.xyz, in.tangent.xyz) > 0.0) {
                 //if we have tangents, do extra calculations & use the normal map
                 //let tangent = normalize(v.tangent - dot(v.tangent, v.normal) * v.normal); //re-orthogonalize
-                let binormal = normalize(cross(in.normal, in.tangent.xyz) * in.tangent.w);
-                let tangent_to_world = mat3x3<f32>(in.tangent.xyz, binormal, in.normal);
+                let bitangent = cross(in.normal, in.tangent.xyz) * in.tangent.w;
+                let tangent_to_world = mat3x3<f32>(normalize(in.tangent.xyz), normalize(bitangent), normalize(in.normal));
                 //let view_to_tangent = transpose(mat3x3<f32>(v.tangent, normalize(cross(v.normal, v.tangent)), v.normal));
-                n = normalize(tangent_to_world * (textureSampleGrad(normal, smp, get_uvs(normal, in.texcoord, pixel_aa), dx, dy).rgb * 2.0 - 1.0));
+                n = normalize(tangent_to_world * sample_normal(in.texcoord, dx, dy, pixel_aa, material_adjust));
             }
             n = select(-n, n, front_facing);
             light_input = LightInput(in.position, in.normal, true, n, t, v, final_color, roughness, metallic);
@@ -658,19 +703,19 @@ fn apply_fog(in_position: vec4<f32>, in_color: vec4<f32>) -> vec4<f32> {
 
 @fragment
 fn solid_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
-    let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
-    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (in.flags & INSTANCE_PIXEL_AA) != 0;
+    let material_adjust = material_adjusts[in.material_adjust];
+    let base_color = sample_base_color(in.texcoord, dx, dy, pixel_aa, in.color, material_adjust);
     if(base_color.a < 0.99) {
         discard;
     }
     var final_color = base_color;
     //final_color = vec4<f32>(1, 0, 0, 1);
-    if((instance.flags & INSTANCE_UNLIT) == 0) {
-        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa);
-        let emissive_color = textureSampleGrad(emissive, smp, get_uvs(emissive, in.texcoord, pixel_aa), dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
+    if((in.flags & INSTANCE_UNLIT) == 0) {
+        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa, material_adjust);
+        let emissive_color = sample_emissive(in.texcoord, dx, dy, pixel_aa, material_adjust);
         final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a);
     }
     final_color = apply_fog(in.position, final_color);
@@ -686,18 +731,18 @@ struct TransOut {
 @fragment
 fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut {
     var out: TransOut;
-    let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
-    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (in.flags & INSTANCE_PIXEL_AA) != 0;
+    let material_adjust = material_adjusts[in.material_adjust];
+    let base_color = sample_base_color(in.texcoord, dx, dy, pixel_aa, in.color, material_adjust);
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
     }
     var final_color = base_color;
-    if((instance.flags & INSTANCE_UNLIT) == 0) {
-        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa);
-        let emissive_color = textureSampleGrad(emissive, smp, get_uvs(emissive, in.texcoord, pixel_aa), dx, dy).rgb * instance.emissive_mul + instance.emissive_add;
+    if((in.flags & INSTANCE_UNLIT) == 0) {
+        final_color = apply_light_environment(in, final_color, front_facing, dx, dy, pixel_aa, material_adjust);
+        let emissive_color = sample_emissive(in.texcoord, dx, dy, pixel_aa, material_adjust);
         final_color = vec4<f32>(final_color.rgb + emissive_color, final_color.a); //emissive isn't scaled by alpha, it's glowing on top
     } else {
         final_color.r *= final_color.a;
@@ -721,11 +766,11 @@ fn trans_main(in: VSOut, @builtin(front_facing) front_facing: bool) -> TransOut 
 
 @fragment
 fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
-    let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
-    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (in.flags & INSTANCE_PIXEL_AA) != 0;
+    let material_adjust = material_adjusts[in.material_adjust];
+    let base_color = sample_base_color(in.texcoord, dx, dy, pixel_aa, in.color, material_adjust);
     if base_color.a < 0.99 {
         discard;
     }
@@ -734,11 +779,11 @@ fn solid_shadow(in: VSOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn trans_shadow(in: VSOut) -> @location(0) vec4<f32> {
-    let instance = instances[in.instance];
     let dx = dpdx(in.texcoord);
     let dy = dpdy(in.texcoord);
-    let pixel_aa = (instance.flags & INSTANCE_PIXEL_AA) != 0;
-    let base_color = textureSampleGrad(base_color, smp, get_uvs(base_color, in.texcoord, pixel_aa), dx, dy) * instance.base_color_mul * in.color + instance.base_color_add;
+    let pixel_aa = (in.flags & INSTANCE_PIXEL_AA) != 0;
+    let material_adjust = material_adjusts[in.material_adjust];
+    let base_color = sample_base_color(in.texcoord, dx, dy, pixel_aa, in.color, material_adjust);
     if !(base_color.a > 0 && base_color.a < 0.99) {
         discard;
     }

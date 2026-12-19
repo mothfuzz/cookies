@@ -425,21 +425,17 @@ Instance_Flags :: enum u32 {
     Unlit,
     Billboard,
     Pixel_AA,
+    Mirrored,
 }
 
 //exact same as the struct in wgsl
-// TODO: slim this down by moving material params to their own buffer...
-// default material params get position 0 in the buffer, any instance with overrides gets a non-zero index
-// pass flags/probe_a/probe_b as varyings and the current buffer can be .Vertex and the new buffer can be .Fragment
-Instance_Uniforms :: struct {
+Instance_Uniforms :: struct #align(16) {
     model: matrix[4,4]f32,
-    clip_rect: [4]f32,
-    base_color_mul: [4]f32,
-    base_color_add: [4]f32,
-    pbr_mul: [3]f32,      skeleton_offset: i32,
-    pbr_add: [3]f32,      probe_a: i32,
-    emissive_mul: [3]f32, probe_b: i32,
-    emissive_add: [3]f32, flags: bit_set[Instance_Flags; u32],
+    uv_transform: [4]f32,
+    skeleton_offset: i32,
+    material_adjust: u32,
+    flags: bit_set[Instance_Flags; u32],
+    //padding
 }
 
 //everything needed to determine belonging to a view's batches
@@ -451,7 +447,7 @@ Instance_Bin_Uniforms :: struct {
 
 @(private)
 scale_to_pixels :: proc(model: matrix[4,4]f32, uv: [4]f32, tex_size: [2]f32, billboard: bool) -> matrix[4,4]f32 {
-    size := tex_size * uv.zw
+    size := tex_size * uv.xy
     model := model
     model[0] *= size.x
     model[1] *= size.y

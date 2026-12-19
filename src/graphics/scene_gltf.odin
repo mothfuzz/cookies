@@ -50,15 +50,14 @@ Node :: struct {
 
 Combined_Material :: struct {
     using base: Material,
-    using params: Material_Params,
-    double_sided: bool,
-    unlit: bool,
+    adjust: Material_Adjust,
+    flags: bit_set[Mesh_Draw_Flags]
 }
 
 Primitive :: struct {
     mesh: uint, //'primitive'
     material: uint,
-    params: Material_Params, //per-instance override, copied by default
+    adjust: Material_Adjust, //per-instance override, copied by default
 }
 
 Model :: struct {
@@ -213,10 +212,9 @@ cgltf_filtering :: proc(f: cgltf.filter_type) -> Filtering {
 load_material :: proc(gltf_path: cstring, opts: cgltf.options, material: cgltf.material) -> Combined_Material {
     filtering := Filtering.Linear
     tiling := [2]bool{false, false}
+    material_adjust: Material_Adjust
+
     base_color_tex: Texture = white_tex
-    base_color_tint: [4]f32 = 1
-    pbr_tint: [3]f32 = 1
-    emissive_tint: [3]f32 = 0
     if material.pbr_metallic_roughness.base_color_texture.texture != nil {
         base_color_tex = load_image(gltf_path, opts, material.pbr_metallic_roughness.base_color_texture.texture.image_)
 
@@ -225,7 +223,8 @@ load_material :: proc(gltf_path: cstring, opts: cgltf.options, material: cgltf.m
         tiling[0] = sampler.wrap_s != .clamp_to_edge
         tiling[1] = sampler.wrap_t != .clamp_to_edge
     }
-    base_color_tint = material.pbr_metallic_roughness.base_color_factor
+    material_adjust.base_color = adjust_color(material.pbr_metallic_roughness.base_color_factor.rgb)
+    material_adjust.alpha = adjust(material.pbr_metallic_roughness.base_color_factor.a)
 
     normal_tex: Texture = normal_tex
     if material.normal_texture.texture != nil {
@@ -236,22 +235,31 @@ load_material :: proc(gltf_path: cstring, opts: cgltf.options, material: cgltf.m
     if material.pbr_metallic_roughness.metallic_roughness_texture.texture != nil {
         pbr_tex = load_image(gltf_path, opts, material.pbr_metallic_roughness.metallic_roughness_texture.texture.image_, true)
     }
-    //no such occlusion_factor, so no pbr_tint.r
-    pbr_tint.g = material.pbr_metallic_roughness.roughness_factor
-    pbr_tint.b = material.pbr_metallic_roughness.metallic_factor
+    //no such occlusion_factor, so no ambient adjust
+    material_adjust.roughness = adjust(material.pbr_metallic_roughness.roughness_factor)
+    material_adjust.metallic = adjust(material.pbr_metallic_roughness.metallic_factor)
 
     emissive_tex: Texture = white_tex
     if material.emissive_texture.texture != nil {
         emissive_tex = load_image(gltf_path, opts, material.emissive_texture.texture.image_)
     }
-    emissive_tint.rgb = material.emissive_factor
 
     if material.has_emissive_strength {
-        emissive_tint.rgb *= material.emissive_strength.emissive_strength
+        material_adjust.emissive = adjust(material.emissive_factor * material.emissive_strength.emissive_strength)
+    } else {
+        material_adjust.emissive = adjust(material.emissive_factor)
+    }
+
+    flags: bit_set[Mesh_Draw_Flags]
+    if material.double_sided {
+        flags += {.Double_Sided}
+    }
+    if material.unlit {
+        flags += {.Unlit}
     }
 
     ret_material := make_material(base_color_tex, normal_tex, pbr_tex, emissive_tex, filtering, tiling)
-    return {ret_material, {base_color_mul=base_color_tint, pbr_mul=pbr_tint, emissive_mul=emissive_tint}, bool(material.double_sided), bool(material.unlit)}
+    return {ret_material, material_adjust, flags}
 }
 
 @(private)
@@ -449,7 +457,7 @@ make_scene_from_file :: proc(filename: cstring, filedata: []u8, make_tri_mesh: b
 
             material_index := cgltf.material_index(data, primitive.material)
             p.material = material_index
-            p.params = scene.materials[material_index].params
+            p.adjust = scene.materials[material_index].adjust
 
             mesh, collider := load_mesh(primitive, make_tri_mesh)
             scene.meshes[current_mesh] = mesh
@@ -569,10 +577,9 @@ draw_model :: proc(scene: Scene, model: Model, trans: transform.Transform, bones
     for primitive in model.primitives {
         mesh := scene.meshes[primitive.mesh]
         material := scene.materials[primitive.material]
-        params := primitive.params
-        double_sided := material.double_sided
-        unlit := material.unlit
-        draw_mesh(mesh, material, trans, params, false, false, double_sided, unlit, bones, layers)
+        adjust := primitive.adjust
+        flags := material.flags
+        draw_mesh(mesh, material, trans, adjust, nil, flags, bones, layers)
     }
 }
 
