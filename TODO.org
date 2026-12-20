@@ -1,6 +1,6 @@
 #+title: Todo
 
-- more window toggles (fullscreen, logical resolution with letterboxing/pillarboxing, vsync options, show/hide cursor, etc)
+- more window toggles (fullscreen, logical resolution with letterboxing/pillarboxing, show/hide cursor, etc)
   - borderless fullscreen working, now needs separate logical resolution + framebuffer + output pass.
   - cursor lock works on desktop, but needs to be deferred on web somehow
 
@@ -37,6 +37,13 @@ post-1.0 features:
   - we don't want to manually write all of it. That would be ass. Maybe just let gamedevs expose per-game scripting facades, not the whole engine...
   - maybe use an inline asm trampoline? maybe bind libffi? Maybe just settle for a fixed max arg count and use when argc==0 else when argc==1 etc etc
     - but with multiple return values that would blow up incredibly fast.
+
+- Parallax Occlusion Mapping:
+  - add make_surface_texture(normal, height=nil) constructor similar to make_pbr_texture
+  - height is in the alpha of normal map, and 1=flat
+  - rename normal map in the shader to surface? we use normal all over the place so it's not like the ambiguity would be new.
+  - probably going to want an entry in Material_Params
+  - then just add the feature. Start with standard parallax, then steep, then POM. It's not that hard.
 
 - Transmission Rework:
   - KHR_materials_transmission, KHR_materials_diffuse_transmission, KHR_materials_ior, KHR_materials_volume
