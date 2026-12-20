@@ -21,9 +21,9 @@ wind :: proc(clk: ^Clock, delta: f64) {
 }
 
 tick :: proc(clk: ^Clock) -> bool {
-    clk.current_frame += 1
     delta := 1.0/f64(clk.tick_rate)
     if clk.accumulator < delta {
+        clk.current_frame += 1
         clk.alpha = clk.accumulator / delta
         return false
     }
