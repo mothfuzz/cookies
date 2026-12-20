@@ -35,6 +35,17 @@ request_adapter :: proc "c" (status: wgpu.RequestAdapterStatus, adapter: wgpu.Ad
         log.panic(message)
     }
     ren.adapter = adapter
+
+    //print info
+    info, status := wgpu.AdapterGetInfo(ren.adapter)
+    log.debug("adapter status:", status)
+    log.debug("adapter type:", info.adapterType)
+    log.debug("rendering backend:", info.backendType)
+    log.debugf("vendor: %s (%d)", info.vendor, info.vendorID)
+    log.debugf("device: %s (%d)", info.device, info.deviceID)
+    log.debug("architecture:", info.architecture)
+    log.debug("description:", info.description)
+
     wgpu.AdapterRequestDevice(ren.adapter, nil, {callback = request_device, userdata1=userdata1})
 }
 

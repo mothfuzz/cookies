@@ -69,7 +69,7 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
         quit()
     }
 
-    then := sdl3.GetTicks()
+    then := sdl3.GetTicksNS()
     main_loop: for {
         e: sdl3.Event
         for sdl3.PollEvent(&e) {
@@ -120,8 +120,8 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
                 input.current_mouse_position.y = e.motion.y
             }
         }
-        now := sdl3.GetTicks()
-        delta := f64(now - then)/1000.0
+        now := sdl3.GetTicksNS()
+        delta := f64(now - then)/1e9
         then = now //when will then be now? soon.
 
         clock.wind(clock.default, delta)

@@ -44,6 +44,7 @@ rebuild_lights :: proc(t: ^Twinklies) {
 }
 
 init :: proc(t: ^Twinklies) {
+    graphics.prefer_fast_vsync()
     window.set_size(640, 400)
     t.cam = graphics.make_camera()
     t.cam_trans = transform.make({translation={0, 0.2, 0.7}})
@@ -60,7 +61,7 @@ init :: proc(t: ^Twinklies) {
         0xff000000, 0xffffffff,
     }
     t.quad_tex = graphics.make_texture(img, {2, 2})
-    t.quad_mat = graphics.make_material(t.quad_tex, filtering=false, tiling=true)
+    t.quad_mat = graphics.make_material(t.quad_tex, filtering=.Pixel, tiling=true)
 
     t.teapot_base = graphics.make_scene_from_file("teapot.gltf", #load("../resources/teapot.gltf"))
     for i in 0..<8 {
@@ -76,7 +77,7 @@ init :: proc(t: ^Twinklies) {
     t.lights_resolution = 8
     rebuild_lights(t)
 
-    t.font = graphics.make_font_from_file(#load("../resources/unifont.otf"), 32)
+    t.font = graphics.add_font(#load("../resources/unifont.otf"))
 }
 
 move_camera :: proc(t: ^Twinklies) {
@@ -145,11 +146,12 @@ draw :: proc(t: ^Twinklies, alpha, delta: f64) {
         graphics.draw_light(l)
     }
 
-    ui_txt := fmt.tprintf("fps: %f\nlights: %d", 1.0/delta, t.lights_resolution * t.lights_resolution)
+    ui_txt_fps := fmt.tprintf("fps: %f", 1.0/delta)
+    ui_txt_lights := fmt.tprintf("lights: %d", t.lights_resolution * t.lights_resolution)
     //window.set_title(fps)
-    width := f32(graphics.screen_resolution.x)
-    height := f32(graphics.screen_resolution.y)
-    graphics.ui_draw_text(ui_txt, t.font, {-width/2, +height/2}, {1, 1, 1, 1})
+    _, _, line_height := graphics.text_metrics({font=t.font, size=16})
+    graphics.ui_draw_text(ui_txt_fps, t.font, 16, {0, 0})
+    graphics.ui_draw_text(ui_txt_lights, t.font, 16, {0, line_height})
 }
 
 quit :: proc(t: ^Twinklies) {
@@ -161,7 +163,6 @@ quit :: proc(t: ^Twinklies) {
         graphics.delete_scene(tt)
     }
     graphics.delete_scene(t.teapot_base)
-    graphics.delete_font(t.font)
 }
 
 main :: proc() {

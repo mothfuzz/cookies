@@ -88,7 +88,7 @@ draw :: proc(alpha, delta: f64) {
     }
     fps := fmt.tprintf("fps: %f", 1.0/delta)
     //window.set_title(fps)
-    graphics.ui_draw_text(fps, font, 16, {-Width/2, +Height/2}, {1, 1, 1, 1})
+    graphics.ui_draw_text(fps, font, 32, 0)
 }
 
 quit :: proc() {
