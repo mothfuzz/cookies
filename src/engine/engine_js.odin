@@ -2,6 +2,7 @@
 package engine
 
 import "core:log"
+import "core:fmt"
 import "core:sys/wasm/js"
 
 import "cookies:window"
@@ -22,6 +23,15 @@ initialized: bool = false
 
 logger: log.Logger
 
+current_dpr: f64 = js.device_pixel_ratio()
+update_canvas_css_size :: proc(dpr: f64) {
+    width, height := window.get_size()
+    ws := fmt.tprintf("%vpx", f64(width) / dpr)
+    hs := fmt.tprintf("%vpx", f64(height) / dpr)
+    js.set_element_style("canvas", "width", ws)
+    js.set_element_style("canvas", "height", hs)
+}
+
 @(export)
 step :: proc(delta: f64) -> bool {
     context.logger = logger
@@ -29,6 +39,8 @@ step :: proc(delta: f64) -> bool {
     if !graphics.ren.ready {
         return true
     }
+
+    update_canvas_css_size(current_dpr)
 
     if !initialized {
         resources.register_loaders()
@@ -52,6 +64,12 @@ step :: proc(delta: f64) -> bool {
         resources.unload_files()
         log.destroy_console_logger(logger)
         return false
+    }
+
+    dpr := js.device_pixel_ratio()
+    if dpr != current_dpr {
+        current_dpr = dpr
+        update_canvas_css_size(current_dpr)
     }
 
     
@@ -114,9 +132,9 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
         input.mouse_buttons_current[input.Mouse_Button(e.mouse.button)] = false
     })
     js.add_event_listener("canvas", .Mouse_Move, nil, proc(e: js.Event) {
-        pos := e.mouse.offset
-        input.current_mouse_position.x = f32(pos.x)
-        input.current_mouse_position.y = f32(pos.y)
+        pos := cast([2]f32)(e.mouse.offset) * f32(current_dpr)
+        input.current_mouse_position.x = pos.x
+        input.current_mouse_position.y = pos.y
     })
 
     transform.default_tree = new(transform.Tree)

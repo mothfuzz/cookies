@@ -5,18 +5,32 @@ package window
 import "core:log"
 import "core:strings"
 import "vendor:sdl3"
+import "core:math"
 
 window: ^sdl3.Window
 
 @(export)
+scale :: proc() -> f32 {
+    return sdl3.GetWindowDisplayScale(window)
+}
+
+@(export)
 set_size :: proc(width: uint, height: uint) {
+    width := width
+    height := height
+    density := sdl3.GetWindowPixelDensity(window)
+    log.debug("pixel density:", density)
+    if density != 0 {
+        width = uint(math.round(f32(width) / density))
+        height = uint(math.round(f32(height) / density))
+    }
     sdl3.SetWindowSize(window, i32(width), i32(height))
     sdl3.SetWindowPosition(window, sdl3.WINDOWPOS_CENTERED, sdl3.WINDOWPOS_CENTERED)
 }
 @(export)
 get_size :: proc() -> (w, h: uint) {
     rect: [2]i32
-    sdl3.GetWindowSize(window, &rect.x, &rect.y)
+    sdl3.GetWindowSizeInPixels(window, &rect.x, &rect.y)
     return uint(rect.x), uint(rect.y)
 }
 

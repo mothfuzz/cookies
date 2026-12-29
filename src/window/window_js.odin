@@ -3,6 +3,7 @@
 package window
 
 import "core:log"
+import "core:fmt"
 
 foreign import window_imports "window_imports"
 @(default_calling_convention="contextless")
@@ -36,9 +37,18 @@ get_pointer_lock :: canvas_is_pointer_lock
 
 import "core:sys/wasm/js"
 
+scale :: proc() -> f32 {
+    return f32(js.device_pixel_ratio())
+}
+
 set_size :: proc(width: uint, height: uint) {
     js.set_element_key_f64("canvas", "width", f64(width))
     js.set_element_key_f64("canvas", "height", f64(height))
+    dpr := js.device_pixel_ratio()
+    ws := fmt.tprintf("%vpx", f64(width) / dpr)
+    hs := fmt.tprintf("%vpx", f64(height) / dpr)
+    js.set_element_style("canvas", "width", ws)
+    js.set_element_style("canvas", "height", hs)
     resize_hook({width, height})
 }
 get_size :: proc() -> (w, h: uint) {

@@ -35,7 +35,8 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
         log.panic("Unable to initialize SDL3")
     }
     defer sdl3.Quit()
-    window.window = sdl3.CreateWindow("hehe", 640, 400, sdl3.WINDOW_RESIZABLE)
+    window.window = sdl3.CreateWindow("hehe", 640, 400, sdl3.WINDOW_RESIZABLE | sdl3.WINDOW_HIGH_PIXEL_DENSITY)
+    window.set_size(640, 400) //make it match DPI weirdness
     defer sdl3.DestroyWindow(window.window)
 
     img := #load("icon.bmp")
@@ -76,7 +77,7 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
             if e.type == .QUIT {
                 break main_loop
             }
-            if e.type == .WINDOW_RESIZED {
+            if e.type == .WINDOW_PIXEL_SIZE_CHANGED {
                 window.resize_hook({uint(e.window.data1), uint(e.window.data2)})
             }
             if e.type == .KEY_DOWN {
@@ -116,8 +117,10 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
                 }
             }
             if e.type == .MOUSE_MOTION {
-                input.current_mouse_position.x = e.motion.x
-                input.current_mouse_position.y = e.motion.y
+                window := sdl3.GetWindowFromID(e.motion.windowID)
+                density := sdl3.GetWindowPixelDensity(window)
+                input.current_mouse_position.x = e.motion.x * density
+                input.current_mouse_position.y = e.motion.y * density
             }
         }
         now := sdl3.GetTicksNS()
