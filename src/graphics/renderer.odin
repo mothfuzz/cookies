@@ -10,18 +10,16 @@ Renderer :: struct {
     instance: wgpu.Instance,
     adapter: wgpu.Adapter,
     device: wgpu.Device,
-    surface: wgpu.Surface,
-    main_textures: Main_Textures,
-    config: wgpu.SurfaceConfiguration,
     queue: wgpu.Queue,
+    present: Present,
     shader: wgpu.ShaderModule,
-    oit_composite_shader: wgpu.ShaderModule,
-    camera_fill_shader: wgpu.ShaderModule,
     main_layout: wgpu.PipelineLayout,
     shadow_layout: wgpu.PipelineLayout,
+    oit_composite_shader: wgpu.ShaderModule,
     oit_composite_layout: wgpu.PipelineLayout,
     oit_composite_pipeline: wgpu.RenderPipeline,
     oit_composite_bind_group_layout: wgpu.BindGroupLayout,
+    camera_fill_shader: wgpu.ShaderModule,
     camera_fill_layout: wgpu.PipelineLayout,
     camera_fill_pipeline: wgpu.RenderPipeline,
     ready: bool,
@@ -131,6 +129,8 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
     log.debug("creating pipelines table...")
     create_pipeline_table()
 
+    log.debug("creating blitter...")
+    make_blitter()
 
     log.debug("creating compositor...")
     oit_composite_layout_entries := []wgpu.BindGroupLayoutEntry{
@@ -168,7 +168,7 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
             entryPoint = "fs_main",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = with_srgb(ren.config.format), //same as surface, since this outputs to screen.
+                format = with_srgb(ren.present.format), //same as surface, since this outputs to screen.
                 writeMask = wgpu.ColorWriteMaskFlags_All,
                 blend = &{
                     color = wgpu.BlendComponent{
@@ -219,7 +219,7 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
             entryPoint = "fs_main",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = with_srgb(ren.config.format),
+                format = with_srgb(ren.present.format),
                 writeMask = wgpu.ColorWriteMaskFlags_All,
             },
         },
@@ -239,6 +239,7 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
         },
     })
 
+
     log.debug("setting up screen textures...")
     configure_screen_textures()
 
@@ -246,7 +247,6 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
     init_ui()
     init_fonts()
 
-    make_mipmapping()
 
     make_probe_capture()
 
@@ -258,12 +258,12 @@ request_device :: proc "c" (status: wgpu.RequestDeviceStatus, device: wgpu.Devic
 }
 
 init :: proc(surface_proc: proc(wgpu.Instance)->wgpu.Surface, size: [2]uint) {
-    screen_resolution = size
     ren.instance = wgpu.CreateInstance(nil)
     if ren.instance == nil {
         log.panic("WebGPU not supported.")
     }
-    ren.surface = surface_proc(ren.instance)
+    ren.present.surface = surface_proc(ren.instance)
+    ren.present.physical_resolution = size
     ren.ctx = context
     when ODIN_OS != .JS {
         wgpu.SetLogLevel(.Warn)
@@ -272,7 +272,7 @@ init :: proc(surface_proc: proc(wgpu.Instance)->wgpu.Surface, size: [2]uint) {
             log.warn(message)
         }, nil)
     }
-    wgpu.InstanceRequestAdapter(ren.instance, &{compatibleSurface = ren.surface}, {callback=request_adapter, userdata1=&ren.ctx})
+    wgpu.InstanceRequestAdapter(ren.instance, &{compatibleSurface = ren.present.surface}, {callback=request_adapter, userdata1=&ren.ctx})
 }
 
 when ODIN_OS != .JS {
@@ -304,15 +304,16 @@ quit :: proc() {
     wgpu.ShaderModuleRelease(ren.shader)
     wgpu.ShaderModuleRelease(ren.oit_composite_shader)
     wgpu.ShaderModuleRelease(ren.camera_fill_shader)
-    delete_main_textures(ren.main_textures)
-    delete_mipmapping()
+    delete_main_textures(ren.present.main_textures)
+    delete_blit(ren.present.blit)
+    delete_blitter()
     delete_culling()
     delete_renderer_bindings()
 
     //safely clean up resources prior to releasing
-    wgpu.SurfaceUnconfigure(ren.surface)
+    wgpu.SurfaceUnconfigure(ren.present.surface)
 
-    wgpu.SurfaceRelease(ren.surface)
+    wgpu.SurfaceRelease(ren.present.surface)
     wgpu.QueueRelease(ren.queue)
     wgpu.DeviceRelease(ren.device)
     wgpu.AdapterRelease(ren.adapter)
@@ -337,7 +338,7 @@ render_frame :: proc() {
 
     
     //prepare the screen surface
-    surface_tex := wgpu.SurfaceGetCurrentTexture(ren.surface)
+    surface_tex := wgpu.SurfaceGetCurrentTexture(ren.present.surface)
     switch surface_tex.status {
     case .SuccessOptimal, .SuccessSuboptimal:
         //yay...!
@@ -355,7 +356,7 @@ render_frame :: proc() {
     }
     if surface_tex.texture == nil do return
     defer wgpu.TextureRelease(surface_tex.texture)
-    screen := wgpu.TextureCreateView(surface_tex.texture, &{format=with_srgb(ren.config.format), mipLevelCount=1, arrayLayerCount=1})
+    screen := wgpu.TextureCreateView(surface_tex.texture, &{format=with_srgb(ren.present.format), mipLevelCount=1, arrayLayerCount=1})
     defer wgpu.TextureViewRelease(screen)
     command_encoder := wgpu.DeviceCreateCommandEncoder(ren.device, nil)
     defer wgpu.CommandEncoderRelease(command_encoder)
@@ -366,7 +367,7 @@ render_frame :: proc() {
         defer wgpu.CommandBufferRelease(command_buffer)
 
         wgpu.QueueSubmit(ren.queue, {command_buffer})
-        wgpu.SurfacePresent(ren.surface)
+        wgpu.SurfacePresent(ren.present.surface)
     }
 
     update_fonts()
@@ -380,7 +381,7 @@ render_frame :: proc() {
     cull_instances_gpu(command_encoder)
 
     sort_passes()
-    resolve_passes(screen)
+    resolve_passes()
 
     for p in pass_range(.Shadow) {
         pass := f.passes[p]
@@ -399,6 +400,9 @@ render_frame :: proc() {
         pass := f.passes[p]
         draw_main_pass(command_encoder, pass.stage.(Screen_Pass), pass.first_cam, pass.cam_count)
     }
+
+    //copy the rendered frame to the swapchain...
+    blit(command_encoder, ren.present.blit, screen, present_viewport(), "present blit") //ren.present.dst doesn't work here - wrong format
 
     //render the UI on top of everything else
     render_ui(screen, command_encoder)

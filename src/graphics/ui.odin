@@ -146,7 +146,7 @@ init_ui :: proc() {
             entryPoint = "fs_main",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = with_srgb(ren.config.format),
+                format = with_srgb(ren.present.format),
                 writeMask = wgpu.ColorWriteMaskFlags_All,
                 blend = &{
                     color = wgpu.BlendComponent{.Add, .SrcAlpha, .OneMinusSrcAlpha},
@@ -159,13 +159,8 @@ init_ui :: proc() {
             cullMode = .Back,
             frontFace = .CCW,
         },
-        depthStencil = &{
-            format = .Depth24PlusStencil8,
-            depthWriteEnabled = .False,
-            depthCompare = .Always,
-        },
         multisample = {
-            count = 4,
+            count = 1,
             mask = 0xffffffff,
         },
     })
@@ -225,30 +220,22 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
         label = "ui",
         colorAttachmentCount = 1,
         colorAttachments = &wgpu.RenderPassColorAttachment{
-            view = ren.main_textures.msaa.view,
-            resolveTarget = screen,
+            view = screen,
             loadOp = .Load,
             storeOp = .Store,
             depthSlice = wgpu.DEPTH_SLICE_UNDEFINED,
         },
-        depthStencilAttachment = &wgpu.RenderPassDepthStencilAttachment{
-            view = ren.main_textures.depth.view,
-            depthLoadOp = .Load,
-            depthStoreOp = .Discard,
-            stencilLoadOp = .Load,
-            stencilStoreOp = .Store,
-        },
     })
 
     wgpu.RenderPassEncoderSetPipeline(render_pass, ui_pipeline)
-    wgpu.RenderPassEncoderSetViewport(render_pass, 0, 0, f32(screen_resolution.x), f32(screen_resolution.y), 0, 1)
-    wgpu.RenderPassEncoderSetScissorRect(render_pass, 0, 0, u32(screen_resolution.x), u32(screen_resolution.y))
+    res := [2]f32{f32(ren.present.physical_resolution.x), f32(ren.present.physical_resolution.y)}
+    wgpu.RenderPassEncoderSetViewport(render_pass, 0, 0, res.x, res.y, 0, 1)
+    wgpu.RenderPassEncoderSetScissorRect(render_pass, 0, 0, u32(res.x), u32(res.y))
 
-    screen_resolution := cast([2]f32)(screen_resolution)
     if ui_screen_resolution_buffer == nil {
-        ui_screen_resolution_buffer = wgpu.DeviceCreateBufferWithDataSlice(ren.device, &{usage={.Uniform, .CopyDst}}, screen_resolution[:])
+        ui_screen_resolution_buffer = wgpu.DeviceCreateBufferWithDataSlice(ren.device, &{usage={.Uniform, .CopyDst}}, res[:])
     } else {
-        wgpu.QueueWriteBuffer(ren.queue, ui_screen_resolution_buffer, 0, raw_data(screen_resolution[:]), size_of([2]f32))
+        wgpu.QueueWriteBuffer(ren.queue, ui_screen_resolution_buffer, 0, raw_data(res[:]), size_of([2]f32))
     }
     
     write_buffer(&ui_instance_buffer, ui_instances[:])
@@ -257,11 +244,11 @@ render_ui :: proc(screen: wgpu.TextureView, command_encoder: wgpu.CommandEncoder
     for cmd in ui_commands {
         switch cmd in cmd {
         case UI_Clip:
-            x0 := clamp(cmd[0], 0, screen_resolution.x)
-            y0 := clamp(cmd[1], 0, screen_resolution.y)
-            x1 := clamp(cmd[0]+cmd[2], 0, screen_resolution.x)
-            y1 := clamp(cmd[1]+cmd[3], 0, screen_resolution.y)
-            rect := [4]f32{x0, y0, x0 + x1, y0 + y1}
+            x0 := clamp(cmd[0], 0, res.x)
+            y0 := clamp(cmd[1], 0, res.y)
+            x1 := clamp(cmd[0]+cmd[2], 0, res.x)
+            y1 := clamp(cmd[1]+cmd[3], 0, res.y)
+            rect := [4]f32{x0, y0, x1 - x0, y1 - y0}
             wgpu.RenderPassEncoderSetScissorRect(render_pass, **cast([4]u32)(rect))
         case UI_Draw:
             texture_view: wgpu.TextureView

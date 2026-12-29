@@ -598,9 +598,9 @@ user_pass :: proc(rt: Render_Target) -> int {
             revealage = rt.main.revealage.view,
             oit_composite_bind_group = rt.main.oit_composite_bind_group,
         }
-        pass.resolve = rt.msaa_resolve.view
+        pass.resolve = rt.main.resolve.view
         pass.copy_info.src = {
-            texture = rt.msaa_resolve.image,
+            texture = rt.main.resolve.image,
             aspect = .All,
         }
         pass.copy_info.dst = {
@@ -629,11 +629,11 @@ screen_pass :: proc() -> int {
     if !ok {
         pass: Screen_Pass
         pass.attachments = {
-            msaa = ren.main_textures.msaa.view,
-            depth = ren.main_textures.depth.view,
-            accum = ren.main_textures.accum.view,
-            revealage = ren.main_textures.revealage.view,
-            oit_composite_bind_group = ren.main_textures.oit_composite_bind_group,
+            msaa = ren.present.msaa.view,
+            depth = ren.present.depth.view,
+            accum = ren.present.accum.view,
+            revealage = ren.present.revealage.view,
+            oit_composite_bind_group = ren.present.oit_composite_bind_group,
         }
         id = push_pass(.Screen, pass, Screen_Source{})
         f.pass_ids[0] = id
@@ -680,7 +680,7 @@ pass_range :: proc(k: Pass_Kind) -> []int {
     return f.pass_order[range[0]:range[1]]
 }
 
-resolve_passes :: proc(swapchain: wgpu.TextureView) {
+resolve_passes :: proc() {
     for &pass in f.passes {
         switch src in pass.source {
             case nil: //user-RTT, already resolved upon submission
@@ -694,9 +694,9 @@ resolve_passes :: proc(swapchain: wgpu.TextureView) {
                 revealage = probe_capture.main.revealage.view,
                 oit_composite_bind_group = probe_capture.main.oit_composite_bind_group,
             }
-            stage.resolve = probe_capture.msaa_resolve.view
+            stage.resolve = probe_capture.main.resolve.view
             stage.copy_info.src = {
-                texture = probe_capture.msaa_resolve.image,
+                texture = probe_capture.main.resolve.image,
                 aspect = .All,
             }
             stage.copy_info.dst = {
@@ -723,7 +723,7 @@ resolve_passes :: proc(swapchain: wgpu.TextureView) {
             }
             case Screen_Source:
             stage := &pass.stage.(Screen_Pass)
-            stage.resolve = swapchain
+            stage.resolve = ren.present.resolve.view
         }
     }
 }

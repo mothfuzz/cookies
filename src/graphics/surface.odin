@@ -2,6 +2,7 @@ package graphics
 
 import "vendor:wgpu"
 import "core:log"
+import "core:math/linalg"
 
 with_srgb :: proc(format: wgpu.TextureFormat) -> wgpu.TextureFormat {
     //don't care about BC1, BC2, BC3, BC7, ETC2, or ASTC
@@ -26,8 +27,35 @@ without_srgb :: proc(format: wgpu.TextureFormat) -> wgpu.TextureFormat {
     }
 }
 
-screen_resolution: [2]uint
-logical_resolution: [2]uint
+Present :: struct {
+    surface: wgpu.Surface,
+    physical_resolution: [2]uint,
+    logical_resolution: [2]uint,
+    format: wgpu.TextureFormat,
+    upscaling_mode: Filtering,
+    blit: Blit_Draw,
+    using main_textures: Main_Textures,
+}
+
+
+resolution :: proc() -> [2]uint {
+    if ren.present.logical_resolution == 0 {
+        return ren.present.physical_resolution
+    }
+    return ren.present.logical_resolution
+}
+
+present_viewport :: proc() -> [4]f32 {
+    physical := ren.present.physical_resolution
+    logical := resolution()
+    phys := [2]f32{f32(physical.x), f32(physical.y)}
+    logi := [2]f32{f32(logical.x), f32(logical.y)}
+    scale := linalg.min(phys.x/logi.x, phys.y/logi.y)
+    size := linalg.round(scale*logi)
+    offset := linalg.floor((phys - size)/2)
+    return {**offset, **size}
+}
+
 window_resized :: proc(size: [2]uint) {
     configure_surface(size)
     configure_screen_textures()
@@ -62,19 +90,21 @@ prefer_no_vsync :: proc() {
     configure_surface()
 }
 
-tex_format: wgpu.TextureFormat
-view_format: wgpu.TextureFormat
+set_resolution :: proc(width, height: uint) {
+    ren.present.logical_resolution = {width, height}
+    configure_screen_textures()
+}
+
+set_upscaling_mode :: proc(filtering: Filtering) {
+    ren.present.upscaling_mode = filtering
+    configure_screen_blit()
+}
+
 @(private)
-configure_surface :: proc(size: [2]uint = 0, resolution: [2]uint = 0) {
-    if size != 0 {
-        screen_resolution = size
-    }
-    logical_resolution = resolution
-    if screen_resolution.x == 0 || screen_resolution.y == 0 {
-        return
-    }
+configure_surface :: proc(size: [2]uint = 0) {
+    //size == 0 : resolution unchanged
     log.debug("reconfiguring draw surface...")
-    caps, status := wgpu.SurfaceGetCapabilities(ren.surface, ren.adapter)
+    caps, status := wgpu.SurfaceGetCapabilities(ren.present.surface, ren.adapter)
     if status == .Error {
         log.panic("Unable to get surface capabilities!")
     }
@@ -101,30 +131,44 @@ configure_surface :: proc(size: [2]uint = 0, resolution: [2]uint = 0) {
             break
         }
     }
-    tex_format = without_srgb(caps.formats[0])
-    view_format = with_srgb(caps.formats[0])
-    ren.config = wgpu.SurfaceConfiguration {
+    ren.present.format = without_srgb(caps.formats[0])
+    view_format := with_srgb(caps.formats[0])
+    if size.x != 0 {
+        ren.present.physical_resolution.x = size.x
+    }
+    if size.y != 0 {
+        ren.present.physical_resolution.y = size.y
+    }
+    config := wgpu.SurfaceConfiguration {
         device = ren.device,
         usage = {.RenderAttachment},
-        format = tex_format,
+        format = ren.present.format,
         viewFormatCount = 1,
         viewFormats = &view_format,
-        width = u32(screen_resolution.x),
-        height = u32(screen_resolution.y),
+        width = u32(ren.present.physical_resolution.x),
+        height = u32(ren.present.physical_resolution.y),
         presentMode = present_mode,
         alphaMode = .Opaque,
     }
     when ODIN_OS != .JS {
-        ren.config.nextInChain = &preferred_frame_latency
+        config.nextInChain = &preferred_frame_latency
     }
-    wgpu.SurfaceConfigure(ren.surface, &ren.config)
+    wgpu.SurfaceConfigure(ren.present.surface, &config)
+}
+
+@(private)
+configure_screen_blit :: proc() {
+    delete_blit(ren.present.blit)
+    ren.present.blit = make_blit(ren.present.resolve.view, ren.present.upscaling_mode)
 }
 
 @(private)
 configure_screen_textures :: proc() {
-    log.debug("creating screen textures:", ren.config.width, "x", ren.config.height)
-    if ren.main_textures.oit_composite_bind_group != nil {
-        delete_main_textures(ren.main_textures)
+    res := resolution()
+    log.debug("creating screen textures:", res.x, "x", res.y)
+    if ren.present.main_textures.oit_composite_bind_group != nil {
+        delete_main_textures(ren.present.main_textures)
     }
-    ren.main_textures = make_main_textures({uint(ren.config.width), uint(ren.config.height)})
+    ren.present.main_textures = make_main_textures(res)
+    configure_screen_blit()
 }

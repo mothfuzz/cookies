@@ -60,7 +60,7 @@ make_probe_capture :: proc() {
     })
     cubemaps = {
         size = REFLECTION_CUBEMAP_RES,
-        format = with_srgb(ren.config.format),
+        format = with_srgb(ren.present.format),
         usage = {.RenderAttachment, .CopySrc, .CopyDst},
         mip_count = u32(reflection_mip_count),
         cubemap = true,
@@ -92,7 +92,7 @@ make_cubemaps_mipmappers :: proc(new_size: int) {
     for i in 0..<new_size {
         mip_group: [6][]Mip_Draw
         for mip, face in mip_group {
-            mip_group[face] = make_mipmapper(cubemaps.texture, cubemaps_sampler, u32(i*6+face))
+            mip_group[face] = make_mipmapper(cubemaps.texture, .Linear, u32(i*6+face))
         }
         append(&cubemaps_mipmappers, mip_group)
     }

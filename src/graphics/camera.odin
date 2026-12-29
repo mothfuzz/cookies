@@ -269,24 +269,26 @@ calculate_shadow_camera_cascade :: proc(s: Cascade_Sphere, direction: [3]f32, re
 }
 
 get_viewport_rect :: proc(cam: Camera, target_resolution: [2]uint = 0) -> [4]f32 {
-    screen_resolution := screen_resolution
-    if target_resolution != 0 {
-        screen_resolution = target_resolution
+    res: [2]uint
+    if target_resolution == 0 {
+        res = resolution()
+    } else {
+        res = target_resolution
     }
     x, y, w, h := **cam.viewport
     if cam.relative {
     }
     if cam.relative {
-        x *= f32(screen_resolution.x)
-        y *= f32(screen_resolution.y)
-        w *= f32(screen_resolution.x)
-        h *= f32(screen_resolution.y)
+        x *= f32(res.x)
+        y *= f32(res.y)
+        w *= f32(res.x)
+        h *= f32(res.y)
     } else {
         if w == 0 {
-            w = f32(screen_resolution.x)
+            w = f32(res.x)
         }
         if h == 0 {
-            h = f32(screen_resolution.y)
+            h = f32(res.y)
         }
     }
     return {max(x, 0), max(y, 0), w, h}

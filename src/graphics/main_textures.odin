@@ -7,13 +7,15 @@ import "vendor:wgpu"
 
 Main_Textures :: struct {
     msaa, depth: Texture,
+    resolve: Texture,
     accum, revealage: Texture,
     oit_composite_bind_group: wgpu.BindGroup,
 }
 
 @(private)
-make_main_textures :: proc(size: [2]uint) -> (a: Main_Textures) {
-    a.msaa = make_render_texture(size, with_srgb(ren.config.format), true)
+make_main_textures :: proc(size: [2]uint, copyable_resolve: bool = false) -> (a: Main_Textures) {
+    a.msaa = make_render_texture(size, with_srgb(ren.present.format), true)
+    a.resolve = make_render_texture(size, with_srgb(ren.present.format), false, copy_src=copyable_resolve)
     a.depth = make_render_texture(size, .Depth24PlusStencil8, true)
     a.accum = make_render_texture(size, .RGBA16Float, true)
     a.revealage = make_render_texture(size, .R8Unorm, true)
@@ -34,6 +36,7 @@ make_main_textures :: proc(size: [2]uint) -> (a: Main_Textures) {
 delete_main_textures :: proc(a: Main_Textures) {
     delete_texture(a.msaa)
     delete_texture(a.depth)
+    delete_texture(a.resolve)
     delete_texture(a.accum)
     delete_texture(a.revealage)
     wgpu.BindGroupRelease(a.oit_composite_bind_group)

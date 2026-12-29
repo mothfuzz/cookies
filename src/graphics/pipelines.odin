@@ -78,7 +78,7 @@ create_main_pipeline :: proc(topology: wgpu.PrimitiveTopology, front_face: wgpu.
             entryPoint = "solid_main",
             targetCount = 1,
             targets = &wgpu.ColorTargetState{
-                format = with_srgb(ren.config.format),
+                format = with_srgb(ren.present.format),
                 writeMask = wgpu.ColorWriteMaskFlags_All,
             },
             constantCount = len(constants),
