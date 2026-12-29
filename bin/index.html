@@ -63,12 +63,12 @@
               return document.fullscreenElement === canvas;
           },
           canvas_request_pointer_lock: function() {
-              /*canvas.requestPointerLock({
+              canvas.requestPointerLock({
                   unadjustedMovement: true,
-              });*/
+              });
           },
           document_exit_pointer_lock: function() {
-              //document.exitPointerLock();             
+              document.exitPointerLock();             
           },
           canvas_is_pointer_lock: function() {
               return document.pointerLockElement === canvas;

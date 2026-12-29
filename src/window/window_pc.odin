@@ -26,6 +26,10 @@ set_size :: proc(width: uint, height: uint) {
     }
     sdl3.SetWindowSize(window, i32(width), i32(height))
     sdl3.SetWindowPosition(window, sdl3.WINDOWPOS_CENTERED, sdl3.WINDOWPOS_CENTERED)
+    sdl3.SyncWindow(window)
+    if resize_hook != nil {
+        resize_hook({get_size()})
+    }
 }
 @(export)
 get_size :: proc() -> (w, h: uint) {
@@ -44,6 +48,9 @@ set_title :: proc(title: string) {
 set_fullscreen :: proc(fullscreen: bool) {
     sdl3.SetWindowFullscreen(window, fullscreen)
     sdl3.SyncWindow(window)
+    if resize_hook != nil {
+        resize_hook({get_size()})
+    }
 }
 
 @(export)

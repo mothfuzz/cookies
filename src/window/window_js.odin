@@ -16,20 +16,33 @@ foreign window_imports {
     canvas_is_pointer_lock :: proc() -> bool ---
 }
 
+Window_Request_State :: enum {
+    None,
+    Requested,
+    Awaiting,
+}
+
 previous_resolution: [2]uint
+fullscreen_requested: Window_Request_State
 set_fullscreen :: proc(fullscreen: bool) {
     if fullscreen {
-        previous_resolution = {get_size()}
-        canvas_request_fullscreen()
+        fullscreen_requested = .Requested
+        if !canvas_is_fullscreen() {
+            previous_resolution = {get_size()}
+        }
     } else {
+        fullscreen_requested = .None
         document_exit_fullscreen()
     }
 }
 get_fullscreen :: canvas_is_fullscreen
+
+pointer_lock_requested: Window_Request_State
 set_pointer_lock :: proc(locked: bool) {
     if locked {
-        canvas_request_pointer_lock()
+        pointer_lock_requested = .Requested
     } else {
+        pointer_lock_requested = .None
         document_exit_pointer_lock()
     }
 }

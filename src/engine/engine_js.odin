@@ -72,7 +72,6 @@ step :: proc(delta: f64) -> bool {
         update_canvas_css_size(current_dpr)
     }
 
-    
     clock.wind(clock.default, delta)
     for clock.tick(clock.default) {
         if user_tick != nil {
@@ -84,17 +83,31 @@ step :: proc(delta: f64) -> bool {
     if user_draw != nil {
         user_draw(clock.default.alpha, delta)
     }
+
+    if window.pointer_lock_requested == .Requested {
+        window.canvas_request_pointer_lock()
+        window.pointer_lock_requested = .Awaiting
+    }
+    if window.fullscreen_requested == .Requested {
+        window.canvas_request_fullscreen()
+        window.fullscreen_requested = .Awaiting
+    }
     
     graphics.render_frame()
     free_all(context.temp_allocator)
     return true
 }
 
+import "core:math"
+
 fullscreen_event :: proc(e: js.Event) {
     context.logger = logger
     if window.get_fullscreen() {
         rect := js.get_bounding_client_rect("canvas")
-        window.set_size(uint(rect.width), uint(rect.height))
+        dpr := js.device_pixel_ratio()
+        w := uint(math.round(rect.width * dpr))
+        h := uint(math.round(rect.height * dpr))
+        window.set_size(w, h)
     } else {
         window.set_size(window.previous_resolution.x, window.previous_resolution.y)
     }
@@ -116,6 +129,12 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
         js.event_stop_propagation()
         input.keys_pressed[input.js2key(e)] = true
         input.keys_current[input.js2key(e)] = true
+        /*if window.pointer_lock_requested == .Requested {
+            window.canvas_request_pointer_lock()
+        }
+        if window.fullscreen_requested == .Requested {
+            window.canvas_request_fullscreen()
+        }*/
     })
     js.add_event_listener("canvas", .Key_Up, nil, proc(e: js.Event) {
         js.event_prevent_default()
@@ -126,6 +145,12 @@ boot :: proc(init: proc(), tick: proc(), draw: proc(f64, f64), quit: proc()) {
     js.add_event_listener("canvas", .Mouse_Down, nil, proc(e: js.Event) {
         input.mouse_buttons_pressed[input.Mouse_Button(e.mouse.button)] = true
         input.mouse_buttons_current[input.Mouse_Button(e.mouse.button)] = true
+        /*if window.pointer_lock_requested == .Requested {
+            window.canvas_request_pointer_lock()
+        }
+        if window.fullscreen_requested == .Requested {
+            window.canvas_request_fullscreen()
+        }*/
     })
     js.add_event_listener("canvas", .Mouse_Up, nil, proc(e: js.Event) {
         input.mouse_buttons_released[input.Mouse_Button(e.mouse.button)] = true

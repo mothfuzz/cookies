@@ -91,7 +91,7 @@ adjust_color_hue :: proc(turns: f32) -> (adj: Adjust_Color) {
     return
 }
 
-adjust_color :: proc{adjust_color_m, adjust_color_ma, adjust_color_lerp}
+adjust_color :: proc{adjust_color_m, adjust_color_ma}
 
 adjust_scalar_m :: proc(mul: f32) -> Adjust_Scalar {
     return {gain = mul - 1}
@@ -197,7 +197,7 @@ tint_rgb_a :: proc(color: [3]f32, alpha: f32) -> (adj: Material_Adjust) {
 tint :: proc{tint_rgb, tint_rgba, tint_rgb_a}
 
 flash :: proc(color: [3]f32, amount: f32) -> (adj: Material_Adjust) {
-    adj.base_color = adjust_color(linalg.vector3_srgb_to_linear(color), amount)
+    adj.base_color = adjust_color_lerp(linalg.vector3_srgb_to_linear(color), amount)
     return
 }
 

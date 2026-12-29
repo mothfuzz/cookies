@@ -57,6 +57,9 @@ present_viewport :: proc() -> [4]f32 {
 }
 
 window_resized :: proc(size: [2]uint) {
+    if size == ren.present.physical_resolution {
+        return
+    }
     configure_surface(size)
     configure_screen_textures()
 }

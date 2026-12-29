@@ -39,8 +39,8 @@ tick :: proc(s: ^Sprites_Example) {
         window.close()
     }
     if input.key_pressed(.Key_F11) {
-        window.set_fullscreen(!window.get_fullscreen())
         window.set_pointer_lock(!window.get_pointer_lock())
+        window.set_fullscreen(!window.get_fullscreen())
     }
     if input.key_down(.Key_Left) {
         s.frasier_velocity += 0.02
