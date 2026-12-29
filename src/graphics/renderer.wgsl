@@ -649,9 +649,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
                     let k = (1.0 - weight_accum) * weight; //prefer higher priority probes
                     weight_accum += k;
                     let max_mip = f32(textureNumLevels(cubemaps) - 1);
-                    var lod = roughness * max_mip;
-                    lod += log2(vec2<f32>(textureDimensions(cubemaps)).x/512); //normalize to 512px reference resolution
-                    lod = clamp(lod, 0, max_mip);
+                    let lod = max(max_mip - (1 - roughness) * log2(512), 0); //normalize to 512px reference resolution
                     radiance += textureSampleLevel(cubemaps, cubemaps_sampler, r_env, probe.slot, lod).rgb * k;
                     ambient += textureSampleLevel(cubemaps, cubemaps_sampler, n, probe.slot, max_mip).rgb * k;
                 }
@@ -660,9 +658,7 @@ fn apply_light_environment(in: VSOut, in_color: vec4<f32>, front_facing: bool, d
             if(remaining_weight > 0) {
                 //fallback to the environment map
                 let max_mip = f32(textureNumLevels(environment) - 1);
-                var lod = roughness * max_mip;
-                lod += log2(vec2<f32>(textureDimensions(cubemaps)).x/512); //normalize to 512px reference resolution
-                lod = clamp(lod, 0, max_mip);
+                let lod = max(max_mip - (1 - roughness) * log2(512), 0); //normalize to 512px reference resolution
                 let env_radiance = textureSampleLevel(environment, cubemaps_sampler, r, lod);
                 let env_ambient = textureSampleLevel(environment, cubemaps_sampler, n, max_mip);
                 radiance += mix(camera.color.rgb, env_radiance.rgb, env_radiance.a) * remaining_weight;
