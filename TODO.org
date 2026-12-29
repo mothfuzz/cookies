@@ -1,8 +1,7 @@
 #+title: Todo
 
-- more window toggles (fullscreen, logical resolution with letterboxing/pillarboxing, show/hide cursor, etc)
-  - borderless fullscreen working, now needs separate logical resolution + framebuffer + output pass.
-  - cursor lock works on desktop, but needs to be deferred on web somehow
+- cursor lock & show/hide cursor
+- map UI/window coordinates to game coordinates per-camera
 
 - async resource loading (ugh)
   - user should be able to query progress, and either show a loading bar if they choose, or just let the game run and let the engine pop-in
