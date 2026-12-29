@@ -273,7 +273,7 @@ fn calculate_influence_pbr(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, radiance: v
     let specular = numerator / denominator;
 
     let translucency = 1.0 - base_color.a;
-    let transmission = base_color.rgb * translucency;
+    let transmission = base_color.rgb / PI * translucency;
 
     let diffuse_ratio = (1.0 - metallic) * (vec3<f32>(1.0) - reflectance);
     let diffuse = diffuse_ratio * base_color.rgb / PI * (1.0 - translucency);
@@ -369,7 +369,7 @@ fn apply_point_light(in: LightInput, light_index: u32) -> vec3<f32> {
 
         if(all(light_factor > vec3<f32>(0))) {
             let attenuation = smoothstep(r, 0.0, d);
-            let radiance = p.color.rgb * p.color.a * attenuation * light_factor;
+            let radiance = p.color.rgb * p.color.a * PI * attenuation * light_factor;
             //let attenuation = 1.0 / (d*d);
             let area = select(max(dot(n, in.v), 0.0), 1.0, in.base_normal); //weight primitive lighting by area
             //return calculate_influence_phong(n, in.v, l, radiance) * area;
@@ -432,7 +432,7 @@ fn apply_directional_light(in: LightInput, light_index: u32) -> vec3<f32> {
         }
     }
     if(all(light_factor > vec3<f32>(0))) {
-        let radiance = d.color.rgb * d.color.a * light_factor;
+        let radiance = d.color.rgb * d.color.a * PI * light_factor;
         let area = select(max(dot(n, in.v), 0.0), 1.0, in.base_normal); //weight primitive lighting by area
         //return calculate_influence_phong(n, in.v, l, radiance) * area;
         return calculate_influence_pbr(n, in.v, l, radiance, in.surface_color, in.roughness, in.metallic) * area;
@@ -493,7 +493,7 @@ fn apply_spot_light(in: LightInput, light_index: u32) -> vec3<f32> {
         let epsilon = inner_cutoff - outer_cutoff;
         let falloff = clamp((theta - outer_cutoff)/epsilon, 0.0, 1.0);
         let attenuation = smoothstep(s.range, 0.0, d);
-        let radiance = s.color.rgb * s.color.a * falloff * attenuation * light_factor;
+        let radiance = s.color.rgb * s.color.a * PI * falloff * attenuation * light_factor;
         let area = select(max(dot(n, in.v), 0.0), 1.0, in.base_normal); //weight primitive lighting by area
         //return calculate_influence_phong(n, in.v, l, radiance) * area;
         return calculate_influence_pbr(n, in.v, l, radiance, in.surface_color, in.roughness, in.metallic) * area;
