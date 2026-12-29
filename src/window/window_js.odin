@@ -73,6 +73,20 @@ set_title :: proc(title: string) {
     js.set_element_key_string("title", "innerText", title)
 }
 
+cursor_visible: bool = true
+set_cursor_visible :: proc(visible: bool) {
+    cursor_visible = visible
+    if visible {
+        js.set_element_style("canvas", "cursor", "default")
+    } else {
+        js.set_element_style("canvas", "cursor", "none")
+    }
+}
+
+get_cursor_visible :: proc() -> bool {
+    return cursor_visible
+}
+
 closed: bool = false
 close :: proc() {
     closed = true

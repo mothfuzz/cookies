@@ -20,6 +20,8 @@ Sprites_Example :: struct {
 init :: proc(s: ^Sprites_Example) {
     window.set_size(500, 500)
 
+    window.set_cursor_visible(false)
+
     s.frasier_tex = graphics.make_texture_from_image(#load("../resources/frasier.png"))
     s.frasier_mat = graphics.make_material(base_color=s.frasier_tex)
     s.camera = graphics.make_camera()

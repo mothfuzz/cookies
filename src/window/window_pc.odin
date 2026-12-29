@@ -71,6 +71,20 @@ get_pointer_lock :: proc() -> bool {
 }
 
 @(export)
+set_cursor_visible :: proc(visible: bool) {
+    if visible {
+        _ = sdl3.ShowCursor()
+    } else {
+        _ = sdl3.HideCursor()
+    }
+}
+
+@(export)
+get_cursor_visible :: proc() -> bool {
+    return sdl3.CursorVisible()
+}
+
+@(export)
 close :: proc() {
     e: sdl3.Event = {}
     e.type = .QUIT

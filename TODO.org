@@ -1,6 +1,5 @@
 #+title: Todo
 
-- cursor lock & show/hide cursor
 - map UI/window coordinates to game coordinates per-camera
 
 - async resource loading (ugh)
