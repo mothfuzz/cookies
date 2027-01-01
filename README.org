@@ -46,7 +46,7 @@ Current features:
     - ogg, wav, mp3 supported on both desktop & web, other formats vary by platform
 
 Planned major features:
-- exporting engine functionality to a shared library
+- exporting engine functionality to an Odin shared library
 - dynamic mod loading on desktop platforms
 - fully serializabile game state + saving and loading
 - minor features listed in TODO.org
@@ -54,3 +54,4 @@ Planned major features:
 Not planned:
 - level editors/high level format support (other than glTF)
 - GPU/vendor/OS specific features
+- scripting/FFI/external integrations
