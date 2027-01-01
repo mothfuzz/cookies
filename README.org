@@ -21,20 +21,21 @@ Current features:
   - weighted/blended OIT for overlaping translucents
   - GPU-driven culling & indirect pipeline with automatic batching/instancing for all draws
   - native multi-camera and multi-target support (splitscreen, stereo, picture-in-picture, render-to-texture, etc.)
-  - culling & clustering per camera
-  - basic UI primitives (textured quads + text)
+  - culling & clustering per camera/target
+  - basic UI primitives (textured quads, clipping, icons, text), supports microui & similar minimal IMUIs
   - OTF font support for both UI & 3D views
 - window creation/main loop handling unified for both desktop and web
-- fixed timestep for game updates & variable rate for drawing ('fast vsync' if available)
+- fixed timestep for game updates & variable rate for drawing, multiple types of vsync where supported
 - keyboard & mouse input
 - basic audio (sound + music loading, playback, looping, fading, spatialization)
 - basic spatial querying/collision detection
   - 3D Grid with fast nearby/distance queries
   - Box, Sphere, Capsule, Cylinder, Convex_Hull, Tri_Mesh
-  - simple quake-style move-and-slide kinematics over Tri_Mesh colliders
-- resource manager, can auto-populate structs with loaded resources
+  - simple quake-style move-and-slide kinematics over colliders
+  - no static/dynamic split
+- high-level resource manager, can auto-populate structs with loaded resources
   - can save/load those structs from json as well
-  - can also embed resources into the executable
+  - can also embed resources into the executable for single-file builds
 - file format support:
   - textures
     - png & jpg supported on both desktop & web, other formats vary by platform
