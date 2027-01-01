@@ -20,7 +20,7 @@ Current features:
   - skeletal animation + weighted blending of multiple animations
   - weighted/blended OIT for overlaping translucents
   - GPU-driven culling & indirect pipeline with automatic batching/instancing for all draws
-  - native multi-camera support (for splitscreen, VR, 3D displays, etc)
+  - native multi-camera and multi-target support (splitscreen, stereo, picture-in-picture, render-to-texture, etc.)
   - culling & clustering per camera
   - basic UI primitives (textured quads + text)
   - OTF font support for both UI & 3D views
