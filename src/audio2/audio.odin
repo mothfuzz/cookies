@@ -48,6 +48,7 @@ quit :: proc() {
     for playing_sound, handle in hm.iterate(&playing_sounds_it) {
         if playing_sound.voice != {} do engine_voice_free(playing_sound.voice)
     }
+    hm.dynamic_destroy(&playing_sounds)
     for playing_sound in releases {
         engine_voice_free(playing_sound.voice)
     }
@@ -56,9 +57,8 @@ quit :: proc() {
     for sound, handle in hm.iterate(&sounds_it) {
         engine_free(sound)
     }
-    engine_quit()
     hm.dynamic_destroy(&sounds)
-    hm.dynamic_destroy(&playing_sounds)
+    engine_quit()
 }
 
 make_sound_from_file :: proc(filedata: []byte) -> (sound: Sound) {
@@ -71,14 +71,15 @@ delete_sound :: proc(sound: Sound) {
     if sound, ok := hm.get(&sounds, sound.handle); ok {
         it := hm.iterator_make(&playing_sounds)
         for playing_sound, handle in hm.iterate(&it) {
-            if playing_sound.sound.handle == sound.handle && playing_sound.voice != {} {
-                engine_voice_free(playing_sound.voice)
+            if playing_sound.sound.handle == sound.handle {
+                if playing_sound.voice != {} do engine_voice_free(playing_sound.voice)
                 hm.remove(&playing_sounds, handle)
             }
         }
-        for playing_sound in releases {
+        #reverse for playing_sound, i in releases {
             if playing_sound.sound.handle == sound.handle {
                 engine_voice_free(playing_sound.voice)
+                unordered_remove(&releases, i)
             }
         }
         hm.remove(&sounds, sound.handle)
@@ -154,10 +155,10 @@ update :: proc() {
         hm.remove(&playing_sounds, handle)
         append(&releases, {playing_sound.voice, playing_sound.sound})
     }
-    #reverse for v, i in releases {
-        if !engine_voice_is_playing(v.voice) {
+    #reverse for playing_sound, i in releases {
+        if !engine_voice_is_playing(playing_sound.voice) {
             log.debug("deleting sound...")
-            engine_voice_free(v.voice)
+            engine_voice_free(playing_sound.voice)
             unordered_remove(&releases, i)
         }
     }
