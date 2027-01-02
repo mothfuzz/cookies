@@ -3,7 +3,7 @@ package main
 import "cookies:engine"
 import "cookies:window"
 import "cookies:input"
-import "cookies:audio"
+import audio "cookies:audio2"
 
 import "core:fmt"
 
@@ -22,24 +22,25 @@ init :: proc() {
     fmt.println("bonk", bonk)
     window.set_size(320, 200)
     window.set_title("hahehe")
-    now_playing_sound = audio.play_sound(music[now_playing], true, 1000);
+    now_playing_sound = audio.play(music[now_playing], 1000, true);
+    audio.set_pitch(now_playing_sound, 0.5)
 }
 
 tick :: proc() {
     if input.key_pressed(.Key_B) {
-        bonk_playing = audio.play_sound(bonk, false)
+        bonk_playing = audio.play(bonk)
     }
     if input.key_pressed(.Key_P) {
-        if audio.sound_is_playing(&now_playing_sound) {
+        if audio.playing(now_playing_sound) {
             fmt.println("pausing");
-            audio.pause_sound(&now_playing_sound, 500)
+            audio.pause(now_playing_sound, 500)
         } else {
             fmt.println("playing");
-            audio.resume_sound(&now_playing_sound, 500)
+            audio.resume(now_playing_sound, 500)
         }
     }
     if input.key_pressed(.Key_S) {
-        audio.stop_sound(&now_playing_sound)
+        audio.stop(now_playing_sound)
     }
     if input.key_pressed(.Key_K) {
         //for making sure music calls are non-blocking
@@ -49,16 +50,23 @@ tick :: proc() {
         fmt.println("queuing...")
         if previously_playing_sound != {} {
             //make sure to stop prior sound if it was fading out
-            audio.stop_sound(&previously_playing_sound)
+            audio.stop(previously_playing_sound)
         }
         previously_playing_sound = now_playing_sound
-        audio.pause_sound(&previously_playing_sound, 1000)
+        audio.stop(previously_playing_sound, 1000)
         now_playing += 1
         now_playing %= len(music)
-        now_playing_sound = audio.play_sound(music[now_playing], true, 1000)
+        now_playing_sound = audio.play(music[now_playing], 1000, true)
+    }
+}
+
+quit :: proc() {
+    audio.delete_sound(bonk)
+    for music in music {
+        audio.delete_sound(music)
     }
 }
 
 main :: proc() {
-    engine.boot(init, tick, nil, nil)
+    engine.boot(init, tick, nil, quit)
 }
